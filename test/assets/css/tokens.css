@@ -1,0 +1,81 @@
+/* ============================================================================
+   Test build — tokens
+   Same infotecs.ru palette, but a flat, document-like design language:
+   no gradients, one radius, hairlines instead of shadows.
+   ========================================================================== */
+
+:root {
+  /* ---------------------------------------------------------------- colour */
+  --ink: #13203f;          /* headings */
+  --text: #243254;         /* body copy */
+  --muted: #5c6580;        /* secondary copy, 5.8:1 on white */
+  --muted-2: #7a8196;      /* meta only, never body */
+  --line: #d5d9e0;
+  --line-soft: #e6e9ee;
+
+  --bg: #ffffff;
+  --bg-alt: #f6f7f9;
+  --bg-accent: #eef1f4;
+
+  --teal: #04a7b5;         /* rules, underlines, decorative marks only */
+  --teal-ink: #1f707a;     /* links and actions, 5.7:1 */
+  --teal-soft: #e0f7f9;
+
+  --coral: #c04c36;        /* primary button, 4.9:1 */
+  --coral-dark: #9e3b29;
+  --coral-soft: #fce5e4;
+
+  --navy: #243254;
+  --navy-dark: #13203f;
+
+  /* ------------------------------------------------------------ typography */
+  --ff-sans: "PT Root UI", "Roboto", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ff-mono: "Roboto Mono", "Anonymous Pro", ui-monospace, SFMono-Regular,
+    Consolas, "Liberation Mono", monospace;
+
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-15: 0.9375rem;
+  --fs-16: 1rem;
+  --fs-18: 1.125rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-30: 1.875rem;
+
+  --fs-h1: clamp(1.75rem, 1.1rem + 2.2vw, 2.5rem);
+  --fs-h2: clamp(1.375rem, 1.15rem + 0.8vw, 1.75rem);
+  --fs-h3: 1.125rem;
+
+  --lh-tight: 1.18;
+  --lh-heading: 1.3;
+  --lh-body: 1.65;
+
+  /* ---------------------------------------------------------------- layout */
+  --container: 1200px;
+  --container-text: 720px;
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+  --section: clamp(2.5rem, 5vw, 4.5rem);
+  --col-gap: clamp(1.5rem, 4vw, 4rem);
+
+  --radius: 3px;
+  --border: 1px solid var(--line-soft);
+
+  --ease: cubic-bezier(0.2, 0.6, 0.3, 1);
+  --dur: 0.18s;
+
+  --header-h: 68px;
+}
+
+@media (max-width: 860px) {
+  :root {
+    --header-h: 58px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0.01ms;
+  }
+}
