@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://anarchist911.github.io/Infotecs_Secon_2026/sitemap.xml
