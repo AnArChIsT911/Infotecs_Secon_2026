@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Восстановление пароля — ИнфоТеКС Академия</title>
+<meta name="description" content="Восстановите доступ к личному кабинету участника ИнфоТеКС Академии: пришлём ссылку для смены пароля на почту, указанную при регистрации.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#072a63">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/css/components.css">
+<link rel="stylesheet" href="assets/css/auth.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body>
+    <a class="skip-link" href="#main">Перейти к содержанию</a>
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="logo" href="../index.html" aria-label="ИнфоТеКС Академия — на главную">
+          <span class="logo__mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 3 4 38h7.6L20 20.4 28.4 38H36L20 3Z" fill="#6fe0fa"/><path d="M20 22.6 14.6 34h10.8L20 22.6Z" fill="#1d7ac9"/></svg></span>
+          <span class="logo__text"><b>ИнфоТеКС</b><span>Академия</span></span>
+        </a>
+        <div class="auth-topbar">
+          <a class="auth-topbar__link" href="../index.html" aria-label="Вернуться на главную страницу">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            <span class="auth-topbar__text">На главную</span>
+          </a>
+          <a class="btn btn--ghost-light btn--sm" href="login.html">Войти</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="auth">
+      <div class="container auth__inner">
+        <aside class="auth__aside" aria-labelledby="aside-title">
+          <div class="auth__aside-head">
+            <p class="eyebrow"><span class="eyebrow__num">01</span> Доступ к аккаунту</p>
+            <h2 class="auth__aside-title" id="aside-title">Верните доступ без звонков и заявок</h2>
+            <p class="auth__aside-lead">Ссылка для смены пароля приходит на почту, указанную при регистрации, и действует 30 минут.</p>
+          </div>
+          <ul class="auth__perks">
+            <li>
+              <span class="auth__perk-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+              <span>Одна ссылка — новый пароль, старый перестаёт работать</span>
+            </li>
+            <li>
+              <span class="auth__perk-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+              <span>Черновики заявок и документы сохраняются</span>
+            </li>
+            <li>
+              <span class="auth__perk-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+              <span>Почта недоступна? Поможем вручную</span>
+            </li>
+          </ul>
+          <ul class="auth__stats">
+            <li><b>2011</b><span>год основания программы</span></li>
+            <li><b>500</b><span>заявок рассмотрено</span></li>
+            <li><b>5</b><span>городов присутствия</span></li>
+          </ul>
+          <p class="auth__aside-foot">Помощь: <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a></p>
+        </aside>
+
+        <section class="auth__card" aria-labelledby="auth-title">
+          <a class="auth-back" href="login.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            К входу
+          </a>
+
+          <div class="auth__head">
+            <p class="eyebrow">Восстановление</p>
+            <h1 class="auth__title" id="auth-title">Забыли пароль?</h1>
+            <p class="auth__lead">Укажите почту аккаунта — отправим ссылку для смены пароля.</p>
+          </div>
+
+          <form class="form" action="#" method="post" novalidate data-auth-form="recover">
+            <div class="form__alert" role="alert" data-form-alert hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.2v.1"/></svg>
+              <span data-form-alert-text>Проверьте поля, отмеченные красным.</span>
+            </div>
+
+            <div class="field" data-field>
+              <label class="field__label" for="recover-email">Электронная почта <span class="field__req" aria-hidden="true">*</span></label>
+              <div class="field__control">
+                <input class="input" id="recover-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="name@university.ru" required data-rule="email" aria-describedby="recover-email-hint recover-email-error">
+              </div>
+              <p class="field__hint" id="recover-email-hint">Почта, на которую зарегистрирован аккаунт участника.</p>
+              <p class="field__error" id="recover-email-error" hidden></p>
+            </div>
+
+            <button class="btn btn--accent btn--lg btn--block" type="submit" data-submit>
+              <span>Отправить ссылку</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+
+            <p class="form__foot">Вспомнили пароль? <a href="login.html">Войти</a></p>
+          </form>
+
+          <div class="auth-success" data-success hidden>
+            <span class="auth-success__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h17v11h-17z"/><path d="m3.5 7 8.5 6 8.5-6"/></svg></span>
+            <h2 class="auth-success__title" tabindex="-1" data-success-title>Письмо отправлено</h2>
+            <p class="auth-success__text">Если аккаунт с адресом <b data-success-email>вашу почту</b> существует, на него придёт ссылка для смены пароля. Она действует 30 минут.</p>
+            <div class="auth-success__actions">
+              <a class="btn btn--brand" href="login.html">Вернуться к входу</a>
+              <button class="btn btn--outline" type="button" data-success-retry>Отправить ещё раз</button>
+            </div>
+            <p class="auth-success__note">Письма нет дольше 5 минут? Проверьте «Спам» или напишите на <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a>.</p>
+          </div>
+
+          <p class="auth__demo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/></svg>
+            <span>Демонстрационный прототип: письмо не отправляется. </span>
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="auth-foot">
+      <div class="container auth-foot__inner">
+        <p>© 2011–<span data-current-year>2026</span> ИнфоТеКС Академия</p>
+        <div class="auth-foot__links">
+          <a href="../index.html">На главную</a>
+          <a href="../contacts.html">Контакты</a>
+          <a href="../privacy.html">Персональные данные</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/js/main.js" defer></script>
+    <script src="assets/js/auth.js" defer></script>
+</body>
+</html>

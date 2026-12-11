@@ -1,0 +1,23 @@
+# Промежуточные варианты дизайна — не входят в основной билд.
+/test/
+/test1488/
+/build-redesign/
+/news-infotecs-academy.txt
+
+# Служебные файлы сборки и резервные копии контента.
+.tmp/
+*.tmp
+build/assets/data/backups/
+build/assets/data/*.tmp
+build-redesign/assets/data/backups/
+build-redesign/assets/data/*.tmp
+
+# React-версия: зависимости, временная SSR-сборка, локальные данные.
+/react-app/node_modules/
+/react-app/.ssr/
+/react-app/.data/
+/react-app/content.json.tmp
+
+# Зашифрованное хранилище аккаунтов и мастер-ключ: только локально, не в git.
+/storage/
+*.key

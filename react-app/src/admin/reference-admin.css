@@ -1,0 +1,126 @@
+/* Reference palette for the local admin panel (separate entry). */
+
+:root {
+  --navy-800: #063f9e;
+  --navy-700: #0757c8;
+  --blue-800: #032a68;
+  --blue-600: #0a86e8;
+  --teal-500: #23c6f4;
+  --teal-400: #7beaff;
+  --teal-700: #0871a6;
+  --btn-grad: linear-gradient(100deg, #0866d8 0%, #0a86e8 55%, #1fc6f3 100%);
+  --btn-grad-hover: linear-gradient(100deg, #0a72e8 0%, #1098f2 55%, #36d8ff 100%);
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --shadow-1: 0 4px 12px rgba(9, 55, 120, 0.05),
+    0 20px 40px -24px rgba(9, 55, 120, 0.22);
+}
+
+.admin-body {
+  background:
+    radial-gradient(900px 600px at 100% 0%, rgba(84, 214, 255, 0.12), transparent 55%),
+    #eef7ff;
+}
+
+.sidebar {
+  background:
+    radial-gradient(520px 420px at 100% 0%, rgba(80, 220, 255, 0.22), transparent 58%),
+    linear-gradient(180deg, #032a68 0%, #0647ad 72%, #0757c8 100%);
+}
+
+.nav-item[aria-current="page"] {
+  background: linear-gradient(100deg, #0866d8, #1fc6f3);
+  color: #ffffff;
+  box-shadow: 0 12px 24px -16px rgba(8, 102, 216, 0.9);
+}
+
+.btn--brand {
+  background-image: var(--btn-grad);
+}
+
+.btn--brand:hover {
+  background-image: var(--btn-grad-hover);
+}
+
+.topbar {
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom-color: #d9ecfa;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.admin-content {
+  background: transparent;
+}
+
+.screen-head h2,
+.section-head h2 {
+  color: #062a5e;
+  letter-spacing: -0.03em;
+}
+
+.auth {
+  background:
+    radial-gradient(900px 650px at 92% -10%, rgba(120, 235, 255, 0.5), transparent 58%),
+    radial-gradient(760px 560px at 0% 110%, rgba(24, 191, 244, 0.4), transparent 62%),
+    linear-gradient(118deg, #032a68 0%, #0647ad 44%, #0876e4 78%, #0a8ce8 100%);
+}
+
+.auth__panel {
+  border: 1px solid rgba(190, 240, 255, 0.6);
+  border-radius: 28px;
+  background: #ffffff;
+  box-shadow: 0 50px 100px -50px rgba(1, 24, 64, 0.8);
+}
+
+.auth__title {
+  color: #062a5e;
+  letter-spacing: -0.03em;
+}
+
+.auth__lead,
+.auth__hint {
+  color: #58779c;
+}
+
+.auth__brand b {
+  color: #062a5e;
+}
+
+.auth__back {
+  color: #0871a6;
+}
+
+.auth__form .input {
+  border-radius: 13px;
+  min-height: 52px;
+  border-color: #cfe4f4;
+}
+
+.auth__form .input:focus {
+  border-color: #23c6f4;
+  box-shadow: 0 0 0 4px rgba(35, 198, 244, 0.16);
+}
+
+.auth__form .btn {
+  border-radius: 13px;
+  min-height: 52px;
+}
+
+.row {
+  border-color: #e1f0fb;
+  border-radius: 16px;
+}
+
+.row:hover {
+  border-color: #bfe5f8;
+}
+
+.editor,
+.confirm {
+  border-radius: 24px;
+}
+
+.preview-frame {
+  border-radius: 18px;
+}

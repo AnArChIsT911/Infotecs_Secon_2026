@@ -1,0 +1,257 @@
+/* ============================================================================
+   React-админка: только те правки, которых нет в admin.css / admin-theme.css.
+   ========================================================================== */
+
+#admin-root {
+  min-height: 100vh;
+}
+
+.admin-app {
+  min-height: 100vh;
+}
+
+/* --------------------------------------------------------------- дашборд */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dashboard-grid > .panel {
+  margin-bottom: 0;
+}
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------- фильтр видимости */
+.filter-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  scrollbar-width: none;
+}
+
+.filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.filter-tab:hover {
+  color: var(--text-strong);
+}
+
+.filter-tab.is-active {
+  background-image: var(--btn-grad);
+  color: #ffffff;
+  box-shadow: 0 8px 18px -12px rgba(9, 70, 150, 0.8);
+}
+
+.filter-tab__count {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.filter-tab.is-active .filter-tab__count {
+  background: rgba(0, 0, 0, 0.22);
+  color: #ffffff;
+}
+
+.category-row {
+  align-items: start;
+}
+
+.category-row__field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.category-row__id {
+  padding-left: 2px;
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------- редактор списков */
+.list-editor__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.list-editor__hint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.list-editor__move {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 42px;
+  flex: none;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+}
+
+.list-editor__move svg {
+  width: 15px;
+  height: 15px;
+}
+
+.list-editor__move:hover:not(:disabled) {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.list-editor__move:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------------------------------------------------- разделы в редакторе */
+.section-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.section-items-panel {
+  margin-top: 4px;
+  background: var(--gray-050);
+}
+
+.section-items-panel .section-item {
+  background: var(--surface);
+}
+
+.section-items-panel .section-item--line {
+  background: var(--gray-050);
+}
+
+.section-items-panel .panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------- диалоги */
+/* base.css сбрасывает margin:0 у всех элементов, поэтому нативные <dialog>
+   без этого правила прилипают к левому верхнему углу. */
+.editor,
+.confirm {
+  margin: auto;
+  inset: 0;
+}
+
+.confirm--wide {
+  width: min(720px, 94vw);
+}
+
+.confirm--wide .confirm__text {
+  margin-bottom: 14px;
+}
+
+.validation-list {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  margin-bottom: 18px;
+  overflow-y: auto;
+}
+
+.validation-list .health-item {
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.validation-path {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.preview-frame--tall {
+  height: 520px;
+}
+
+.editor__status:empty {
+  min-height: 0;
+}
+
+/* -------------------------------------------------------------- настройки */
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-password-status {
+  min-height: 18px;
+  color: var(--accent-strong);
+}
+
+.settings-password-status:empty {
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------- адаптив */
+@media (max-width: 1100px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .preview-frame--tall {
+    height: 420px;
+  }
+
+  .filter-tabs {
+    order: 3;
+    width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .quick-actions .btn,
+  .settings-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .toolbar__count {
+    width: 100%;
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "infotecs-academy",
+  "version": "3.1.0",
+  "private": true,
+  "description": "ИнфоТеКС Академия: React-версия (react-app/, сборка в build-react/) и классическая версия на чистом HTML (build/).",
+  "scripts": {
+    "start": "node react-app/server.mjs",
+    "dev": "npm --prefix react-app run dev",
+    "build": "npm --prefix react-app run build",
+    "check": "npm --prefix react-app run check",
+    "start:react": "npm --prefix react-app run start",
+    "dev:react": "npm --prefix react-app run dev",
+    "build:react": "npm --prefix react-app run build",
+    "check:react": "npm --prefix react-app run check",
+    "install:react": "npm --prefix react-app ci",
+    "start:classic": "node build/server.mjs",
+    "dev:classic": "node --watch build/server.mjs",
+    "check:classic": "node build/scripts/validate-content.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

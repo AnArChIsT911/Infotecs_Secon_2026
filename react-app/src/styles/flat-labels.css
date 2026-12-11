@@ -1,0 +1,109 @@
+/* --------------------------------------------------------------------------
+   Flat labels: remove rounded translucent pills (eyebrows, chips, cover tags)
+   -------------------------------------------------------------------------- */
+
+.eyebrow,
+.hero .eyebrow,
+.page-hero .eyebrow,
+.section .eyebrow,
+.auth .eyebrow,
+.auth__aside .eyebrow,
+.auth__card .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #bfeaff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.hero .eyebrow {
+  margin-bottom: 1.35rem;
+}
+
+.section .eyebrow,
+.auth__card .eyebrow,
+.auth__aside .eyebrow {
+  color: #0871a6;
+}
+
+.eyebrow__num,
+.hero .eyebrow .eyebrow__num,
+.page-hero .eyebrow .eyebrow__num {
+  color: #7beaff;
+}
+
+.section .eyebrow__num,
+.auth__card .eyebrow__num,
+.auth__aside .eyebrow__num {
+  color: #0a86c7;
+}
+
+/* Chips become plain text labels, without a capsule background. */
+.chip,
+.chip--brand,
+.chip--accent,
+.chip--on-dark {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #0868c9;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.format-card .format-card__meta .chip,
+.page-hero__aside .chip {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #dff7ff;
+}
+
+.chip__dot {
+  box-shadow: none;
+}
+
+.news-card__tag {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Squared controls (no pill buttons). */
+.btn,
+.site-header .nav__cta,
+.filter-bar__btn,
+.tabs .tab,
+.auth-switch,
+.auth-switch a,
+.auth .btn--accent.btn--block {
+  border-radius: 4px;
+}

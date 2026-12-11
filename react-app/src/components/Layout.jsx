@@ -1,0 +1,325 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Icon } from "../lib/icons.jsx";
+import { useContent } from "../lib/content.jsx";
+import { usePageMeta } from "./Meta.jsx";
+import BrandWordmark from "./BrandWordmark.jsx";
+
+const NAV_ITEMS = [
+  { to: "/accelerator", label: "Акселератор" },
+  { to: "/grants", label: "Гранты" },
+  { to: "/news", label: "Новости" },
+  { to: "/about", label: "Об академии" },
+  { to: "/contacts", label: "Контакты" },
+];
+
+function Logo({ onClick }) {
+  return (
+    <Link className="logo" to="/" aria-label="ИнфоТеКС Академия — на главную" onClick={onClick}>
+      <BrandWordmark />
+    </Link>
+  );
+}
+
+function Header() {
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const burgerRef = useRef(null);
+  const lastFocused = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    lastFocused.current = document.activeElement;
+    const nav = document.getElementById("primaryNav");
+    const firstLink = nav ? nav.querySelector("a, button") : null;
+    if (firstLink) firstLink.focus({ preventScroll: true });
+
+    const html = document.documentElement;
+    html.classList.add("is-locked");
+    document.body.classList.add("is-locked");
+
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        if (burgerRef.current) burgerRef.current.focus({ preventScroll: true });
+      }
+    };
+
+    const onResize = () => {
+      if (window.innerWidth > 1080) setOpen(false);
+    };
+
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+
+    return () => {
+      html.classList.remove("is-locked");
+      document.body.classList.remove("is-locked");
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open]);
+
+  const close = (restoreFocus) => {
+    setOpen(false);
+    if (restoreFocus && lastFocused.current) {
+      lastFocused.current.focus({ preventScroll: true });
+    }
+  };
+
+  return (
+    <>
+      <header className={"site-header" + (scrolled ? " is-scrolled" : "")}>
+        <div className="container site-header__inner">
+          <Logo />
+          <nav
+            className={"nav" + (open ? " is-open" : "")}
+            id="primaryNav"
+            aria-label="Основная навигация"
+          >
+            <ul className="nav__list">
+              {NAV_ITEMS.map((item) => (
+                <li key={item.to}>
+                  <NavLink className="nav__link" to={item.to} onClick={() => close(false)}>
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+            <Link className="btn btn--brand btn--sm nav__cta" to="/auth/cabinet" onClick={() => close(false)}>
+              Личный кабинет <Icon name="arrow" />
+            </Link>
+          </nav>
+          <button
+            className="burger"
+            ref={burgerRef}
+            type="button"
+            aria-label={open ? "Закрыть меню" : "Открыть меню"}
+            aria-expanded={open ? "true" : "false"}
+            aria-controls="primaryNav"
+            onClick={() => (open ? close() : setOpen(true))}
+          >
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+      <div
+        className={"nav-backdrop" + (open ? " is-open" : "")}
+        hidden={!open}
+        onClick={() => close()}
+        aria-hidden="true"
+      />
+    </>
+  );
+}
+
+function Footer() {
+  const year = new Date().getFullYear();
+  return (
+    <footer className="site-footer">
+      <div className="container">
+        <div className="footer__top">
+          <div className="footer__brand">
+            <Logo />
+            <p className="footer__tagline">
+              Центр экспертизы ГК «ИнфоТеКС»: стажировки, гранты до 1 000 000 ₽ и акселератор для
+              исследовательских команд вузов.
+            </p>
+            <div className="footer__socials">
+              <a href="https://vk.ru/infotecs_academy" target="_blank" rel="noopener">
+                VK
+              </a>
+              <a href="https://max.ru/channel_infotecs_academy" target="_blank" rel="noopener">
+                MAX
+              </a>
+            </div>
+          </div>
+          <div className="footer__cols">
+            <div className="footer__col">
+              <h3>Разделы</h3>
+              <ul>
+                <li>
+                  <Link to="/accelerator">Акселератор</Link>
+                </li>
+                <li>
+                  <Link to="/grants">Гранты</Link>
+                </li>
+                <li>
+                  <Link to="/news">Новости</Link>
+                </li>
+                <li>
+                  <Link to="/about">Об академии</Link>
+                </li>
+                <li>
+                  <Link to="/contacts">Контакты</Link>
+                </li>
+                <li>
+                  <Link to="/auth/cabinet">Личный кабинет</Link>
+                </li>
+                <li>
+                  <Link to="/auth/register">Регистрация</Link>
+                </li>
+              </ul>
+            </div>
+            <div className="footer__col">
+              <h3>Документы</h3>
+              <ul>
+                <li>
+                  <Link to="/grants">Положение о грантах</Link>
+                </li>
+                <li>
+                  <Link to="/privacy">Персональные данные</Link>
+                </li>
+                <li>
+                  <Link to="/auth/register">Анкета стажёра</Link>
+                </li>
+              </ul>
+            </div>
+            <div className="footer__col">
+              <h3>Контакты</h3>
+              <address>
+                127273, Москва,
+                <br />
+                Отрадная ул., 2Б стр. 1
+                <br />
+                <a href="tel:+74957376192">+7 (495) 737-6192</a>
+                <br />
+                <a href="tel:88002500260">8 800 250-0-260</a>
+                <br />
+                <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a>
+              </address>
+            </div>
+          </div>
+        </div>
+        <div className="footer__bottom">
+          <p>
+            © 2011–<span>{year}</span> ИнфоТеКС Академия
+          </p>
+          <div className="footer__bottom-links">
+            <Link to="/privacy">Персональные данные</Link>
+            <Link to="/contacts">Все контакты</Link>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+function ToTop() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 640);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <button
+      className={"to-top" + (visible ? " is-visible" : "")}
+      type="button"
+      aria-label="Наверх"
+      onClick={() => {
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+      }}
+    >
+      <Icon name="arrowUp" />
+    </button>
+  );
+}
+
+/** Плавное появление блоков и переход к якорю после навигации. */
+function useReveal() {
+  const location = useLocation();
+  const { content } = useContent();
+
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const items = Array.prototype.filter.call(
+      document.querySelectorAll(".reveal"),
+      (el) => !el.classList.contains("is-visible")
+    );
+    if (!items.length) return undefined;
+
+    const revealAll = () => items.forEach((el) => el.classList.add("is-visible"));
+
+    if (reduce || !("IntersectionObserver" in window)) {
+      revealAll();
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
+    );
+
+    items.forEach((el) => observer.observe(el));
+    const guard = window.setTimeout(revealAll, 1800);
+
+    return () => {
+      window.clearTimeout(guard);
+      observer.disconnect();
+    };
+  }, [location.pathname, content]);
+}
+
+function ScrollManager() {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.hash) {
+      const target = document.getElementById(location.hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ block: "start" });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [location.pathname, location.hash]);
+
+  return null;
+}
+
+export default function Layout() {
+  usePageMeta();
+  useReveal();
+
+  return (
+    <>
+      <a className="skip-link" href="#main">
+        Перейти к содержанию
+      </a>
+      <Header />
+      <main id="main">
+        <Outlet />
+      </main>
+      <Footer />
+      <ToTop />
+      <ScrollManager />
+    </>
+  );
+}

@@ -1,0 +1,40 @@
+/* Небольшие дополнения React-версии поверх унаследованного CSS. */
+
+/* Задержки появления: в исходной разметке использовался data-delay, здесь — классы. */
+.reveal--d1 {
+  transition-delay: 80ms;
+}
+.reveal--d2 {
+  transition-delay: 160ms;
+}
+.reveal--d3 {
+  transition-delay: 240ms;
+}
+
+/* 404 */
+.error-page {
+  padding-block: clamp(4rem, 12vw, 9rem);
+}
+.actions-center {
+  justify-content: center;
+}
+
+/* Ссылки в юридических текстах */
+.stack a:not(.btn) {
+  color: var(--brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Мобильное меню: backdrop управляется React-состоянием */
+.nav-backdrop[hidden] {
+  display: none;
+}
+
+/* Страница акселератора: обёртка контейнера уже задана секцией */
+@media (max-width: 640px) {
+  .page-hero__actions .btn,
+  .hero__actions .btn {
+    width: 100%;
+  }
+}
