@@ -365,7 +365,7 @@ body {
 .hero__title em {
   color: #86efff;
   font-style: normal;
-  text-shadow: 0 10px 40px rgba(50, 210, 255, 0.45);
+  text-shadow: none;
 }
 
 .hero__lead {
