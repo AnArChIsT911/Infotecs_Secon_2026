@@ -26,14 +26,14 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { handleAuthApi } from "./lib/auth-api.mjs";
 import { getVaultInfo } from "./lib/auth-vault.mjs";
-import { LEGACY_PATHS } from "./src/lib/routes-meta.js";
+import { LEGACY_PATHS } from "./src/shared/config/routes-meta.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(process.env.REACT_DIST || path.join(ROOT, "..", "build-react"));
 
 /* cms-schema.js — обычный ESM-модуль с default-экспортом схемы. */
 const { default: SCHEMA } = await import(
-  pathToFileURL(path.join(ROOT, "src", "lib", "cms-schema.js")).href
+  pathToFileURL(path.join(ROOT, "src", "entities", "content", "model", "cms-schema.js")).href
 );
 if (!SCHEMA) {
   console.error("Не удалось загрузить cms-schema.js");

@@ -12,9 +12,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.resolve(process.env.REACT_OUT_DIR || path.join(ROOT, "..", "build-react"));
 
 const { default: schema } = await import(
-  pathToFileURL(path.join(ROOT, "src", "lib", "cms-schema.js")).href
+  pathToFileURL(path.join(ROOT, "src", "entities", "content", "model", "cms-schema.js")).href
 );
-const { ROUTES } = await import(pathToFileURL(path.join(ROOT, "src", "lib", "routes-meta.js")).href);
+const { ROUTES } = await import(
+  pathToFileURL(path.join(ROOT, "src", "shared", "config", "routes-meta.js")).href
+);
 
 const errors = [];
 const warnings = [];

@@ -55,6 +55,12 @@ export default defineConfig({
   base: BASE,
   publicDir: SSR ? false : path.join(ROOT, "public"),
   plugins: [react(), contentJsonPlugin(), devPlaceholdersPlugin()],
+  resolve: {
+    alias: [
+      { find: "@content", replacement: path.join(ROOT, "content.json") },
+      { find: "@", replacement: path.join(ROOT, "src") },
+    ],
+  },
   build: {
     outDir: OUT_DIR,
     emptyOutDir: true,

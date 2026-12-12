@@ -14,9 +14,10 @@
 
 | Слой | Технологии |
 |---|---|
-| Фронтенд | React 18, React Router 6, Vite 5 |
+| Фронтенд | React 18, TypeScript (.tsx), React Router 6, Vite 5 |
+| Архитектура | Feature-Sliced Design: `app`, `pages`, `widgets`, `features`, `entities`, `shared` |
+| Стили | Tailwind CSS + существующий дизайн-слой на CSS-переменных |
 | Сборка | SSG: клиентский бандл → SSR-бандл → готовые HTML-страницы |
-| Стили | CSS-переменные, собственная дизайн-система, адаптив без фреймворков |
 | Бэкенд | Node.js 18+, `node:http`, без зависимостей |
 | Контент | `content.json` + схема CMS + админка |
 | Авторизация | AES-256-GCM, scrypt, HttpOnly-cookie сессии |
@@ -93,17 +94,21 @@ Vite поднимается на <http://localhost:5180> и проксирует
 
 ```text
 .
-├── react-app/                  исходники React-версии
+├── react-app/                  исходники React + TypeScript
 │   ├── src/
-│   │   ├── pages/              страницы сайта
-│   │   ├── auth/               вход, регистрация, восстановление, кабинет
-│   │   ├── admin/              админ-панель (отдельный бандл)
-│   │   ├── components/         Layout, SEO-мета, логотип, UI-карточки
-│   │   └── lib/                контент, ссылки, иконки, схема CMS
+│   │   ├── app/                точка входа, роуты, провайдеры, Tailwind
+│   │   ├── pages/              страницы (home, grants, auth, admin-экраны)
+│   │   ├── widgets/            Layout, AuthLayout, логотип, hero-визуал
+│   │   ├── features/           auth-формы и API
+│   │   ├── entities/           контент, CMS-схема
+│   │   ├── shared/             UI, lib, API-клиент, стили
+│   │   └── admin/              отдельное приложение админки (app/pages/widgets/features/shared)
 │   ├── content.json            исходный контент сайта
 │   ├── server.mjs              статика + API контента и авторизации
 │   ├── lib/                    шифрованное хранилище и сессии
 │   ├── scripts/build.mjs       клиент → SSR → статический HTML
+│   ├── tailwind.config.js
+│   ├── tsconfig.json
 │   └── README.md               подробности React-версии
 ├── build-react/                готовый фронтенд для раздачи и GitHub Pages
 ├── build/                      классическая версия (legacy)
@@ -122,6 +127,7 @@ Vite поднимается на <http://localhost:5180> и проксирует
 | `npm run build` | собирает `build-react/` из исходников |
 | `npm start` | запускает React-сборку и API на `127.0.0.1:8080` |
 | `npm run dev` | Vite-девсервер с HMR на `localhost:5180` |
+| `npm run typecheck` | проверка типов TypeScript |
 | `npm run check` | проверяет готовую сборку, страницы, ассеты и контент |
 | `npm run start:classic` | запускает старую версию из `build/` |
 | `npm run check:classic` | проверяет контент классической версии |
@@ -195,14 +201,16 @@ PUBLIC_BASE=/Infotecs_Secon_2026/ npm run build
 словесный логотип «Академия / инфотекс». Вход и регистрация повторяют формат референсов: тёмный
 градиентный фон, стеклянная колонка слева и белая карточка формы справа.
 
-Стили сайта — `react-app/src/styles/reference.css`, плоские подписи — `flat-labels.css`, логотип —
-`brand.css`, админка — `src/admin/reference-admin.css`.
+Стили — `react-app/src/shared/styles/` (дизайн-слой), Tailwind-утилиты — через
+`src/app/styles/tailwind.css`; админка — `src/admin/app/styles/`. Текущая миграция сохраняет
+существующий CSS-слой, а новые общие элементы и каркас используют Tailwind-классы.
 
 ## Проверка
 
 ```bash
+npm run typecheck
 npm run check
 ```
 
-Проверяются все 12 HTML-страниц, метаданные, ссылки на ассеты, `content.json` по схеме,
-`404.html`, админка и `noindex` на закрытых страницах.
+`npm run check` проверяет все 12 HTML-страниц, метаданные, ссылки на ассеты, `content.json` по
+схеме, `404.html`, админку и `noindex` на закрытых страницах.

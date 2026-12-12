@@ -17,9 +17,10 @@
 
 | Слой | Технологии |
 |---|---|
-| UI | React 18, React Router 6 |
+| UI | React 18, TypeScript (.tsx), React Router 6 |
+| Архитектура | Feature-Sliced Design: `app`, `pages`, `widgets`, `features`, `entities`, `shared` |
 | Сборка | Vite 5, статическая генерация (SSR + prerender) |
-| Стили | CSS из исходного проекта (`src/styles/site`, `src/styles/auth.css`, `src/styles/admin`) |
+| Стили | Tailwind CSS + дизайн-слой на CSS-переменных (`src/shared/styles`) |
 | Сервер | Node.js 18+, `node:http`, без зависимостей |
 | Хранение | `content.json`, зашифрованные аккаунты AES-256-GCM + scrypt |
 
@@ -27,7 +28,7 @@
 
 ```bash
 cd react-app
-npm install
+npm ci
 npm run build
 npm start
 ```
@@ -35,6 +36,7 @@ npm start
 - Сайт — <http://127.0.0.1:8080/>
 - Админка — <http://127.0.0.1:8080/admin/> (пароль по умолчанию `admin`)
 - Личный кабинет — <http://127.0.0.1:8080/auth/cabinet>
+- Проверка типов — `npm run typecheck`
 
 Из корня репозитория те же команды короче:
 
@@ -50,6 +52,17 @@ npm run start:react
 cd react-app
 npm run dev   # http://localhost:5180, /api → http://127.0.0.1:8080
 ```
+
+## Архитектура и Tailwind
+
+Код организован по Feature-Sliced Design: `app` (точка входа и провайдеры), `pages` (страницы),
+`widgets` (Layout, AuthLayout, hero), `features` (auth), `entities` (контент и CMS-схема) и
+`shared` (UI, lib, стили). Админка — отдельное приложение с такой же раскладкой внутри
+`src/admin/`.
+
+Tailwind CSS подключён через PostCSS (`tailwind.config.js`, `postcss.config.cjs`) и генерирует
+утилиты из всех `.tsx`-файлов. Каркас, 404 и новые общие элементы уже используют Tailwind-классы;
+исторический дизайн-слой вынесен в `src/shared/styles` и постепенно заменяется утилитами.
 
 ## Маршруты
 
@@ -80,21 +93,22 @@ react-app/
 ├── admin/index.html        отдельная точка входа админки (MPA)
 ├── content.json            исходный контент: новости, карточки, разделы
 ├── vite.config.js
+├── tsconfig.json
+├── tailwind.config.js
+├── postcss.config.cjs
 ├── server.mjs              локальный сервер: статика + API
 ├── lib/                    API авторизации и шифрованное хранилище
 ├── scripts/
 │   ├── build.mjs           клиентская сборка → SSR → HTML → SEO-файлы
 │   └── validate-build.mjs  проверка готовой сборки
 └── src/
-    ├── main.jsx            гидратация / монтирование
-    ├── entry-server.jsx    рендер маршрута для SSG
-    ├── App.jsx             маршруты
-    ├── pages/              страницы сайта
-    ├── components/         Layout, SEO-мета, UI-карточки
-    ├── auth/               экраны авторизации
-    ├── admin/              админ-панель (отдельный бандл)
-    ├── lib/                контент, ссылки, иконки, схема CMS
-    └── styles/             токены, компоненты, темы, auth, admin
+    ├── app/                main.tsx, entry-server.tsx, App.tsx, Tailwind
+    ├── pages/              страницы сайта и auth-экраны
+    ├── widgets/            Layout, AuthLayout, логотип, hero-визуал
+    ├── features/           auth-формы и API
+    ├── entities/           контент и CMS-схема
+    ├── shared/             UI, lib, ссылки, стили
+    └── admin/              админ-приложение (app/pages/widgets/features/shared)
 ```
 
 Результат сборки:
@@ -112,10 +126,10 @@ build-react/
 ## Как устроен SSG
 
 1. Vite собирает клиентские бандлы и два HTML-входа (`/` и `/admin/`).
-2. Vite собирает SSR-бандл `src/entry-server.jsx`.
+2. Vite собирает SSR-бандл `src/app/entry-server.tsx`.
 3. `scripts/build.mjs` рендерит каждый маршрут через `StaticRouter` и вставляет HTML в
    шаблон вместе с заголовком, описанием, canonical, Open Graph и JSON-LD.
-4. В браузере `main.jsx` гидрирует готовую разметку; переходы дальше — клиентские.
+4. В браузере `src/app/main.tsx` гидрирует готовую разметку; переходы дальше — клиентские.
 5. `content.json` копируется в сборку. Страница при загрузке перечитывает его, поэтому
    правки из админки видны сразу после публикации, без пересборки. При следующей сборке
    контент берётся из `react-app/content.json`; сервер синхронизирует его при публикации.
@@ -199,10 +213,10 @@ npm run check
 
 Оформление собрано по референсам из папки `REFERENCES`: электрик-синие градиенты, бирюзовые
 ленты и мозаика, стеклянные панели, крупные скругления 24–40 px, иконки в световых плитках,
-квадратные кнопки и полосы преимуществ под hero. Слой `src/styles/reference.css` загружается после
+квадратные кнопки и полосы преимуществ под hero. Слой `src/shared/styles/reference.css` загружается после
 базовой темы и перекрашивает существующие компоненты, не меняя разметку контента;
-`src/components/ReferenceVisuals.jsx` добавляет декоративные ленты, композицию hero и строку
-преимуществ. Админка получает ту же палитру через `src/admin/reference-admin.css`.
+`src/widgets/hero/ReferenceVisuals.tsx` добавляет декоративные ленты, композицию hero и строку
+преимуществ. Админка получает ту же палитру через `src/admin/app/styles/reference-admin.css`.
 
 ## Отличия от версии в `build/`
 

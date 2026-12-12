@@ -97,7 +97,7 @@ console.log("→ Клиентская сборка Vite…");
 runVite([], { BUILD_TARGET: "client", REACT_OUT_DIR: DIST });
 
 console.log("→ SSR-сборка…");
-runVite(["--ssr", "src/entry-server.jsx"], {
+runVite(["--ssr", "src/app/entry-server.tsx"], {
   BUILD_TARGET: "ssr",
   REACT_OUT_DIR: SSR_DIR,
 });
@@ -109,7 +109,7 @@ if (!fs.existsSync(serverEntry)) {
 
 const { render } = await import(pathToFileURL(serverEntry).href + "?t=" + Date.now());
 const { ROUTES, routeUrl } = await import(
-  pathToFileURL(path.join(ROOT, "src", "lib", "routes-meta.js")).href + "?t=" + Date.now()
+  pathToFileURL(path.join(ROOT, "src", "shared", "config", "routes-meta.js")).href + "?t=" + Date.now()
 );
 
 const template = await fsp.readFile(path.join(DIST, "index.html"), "utf8");
