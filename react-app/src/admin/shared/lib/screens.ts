@@ -1,5 +1,7 @@
 // @ts-nocheck
-/* Реестр экранов и групп карточек. */
+/* Реестр экранов админ-панели (CMS v2).
+   Экраны больше не привязаны к группам карточек: страницы и коллекции
+   строятся по самому контенту, поэтому здесь только реестр разделов. */
 
 export const SCREENS = {
   overview: {
@@ -9,92 +11,42 @@ export const SCREENS = {
   },
   news: {
     label: "Новости",
-    subtitle: "Лента на главной и странице новостей",
+    subtitle: "Лента на главной и на странице новостей",
     icon: "news",
   },
-  cards: {
-    label: "Карточки",
-    subtitle: "Карточки форматов, аудиторий и условий",
+  pages: {
+    label: "Страницы",
+    subtitle: "Страницы сайта, SEO-поля и блоки контента",
+    icon: "layout",
+  },
+  collections: {
+    label: "Коллекции",
+    subtitle: "Наборы карточек, которые выводятся на страницах сайта",
     icon: "cards",
   },
-  directions: {
-    label: "Направления",
-    subtitle: "Направления исследований для грантов",
-    icon: "compass",
-  },
-  stats: {
-    label: "Статистика",
-    subtitle: "Цифры на главной странице",
-    icon: "chart",
-  },
-  steps: {
-    label: "Шаги",
-    subtitle: "Этапы подачи заявки и акселератора",
-    icon: "steps",
-  },
-  faq: {
-    label: "FAQ",
-    subtitle: "Частые вопросы на странице акселератора",
-    icon: "help",
-  },
-  sections: {
-    label: "Разделы",
-    subtitle: "Дополнительные секции на страницах сайта",
-    icon: "layout",
+  features: {
+    label: "Функции",
+    subtitle: "Модули сайта: включение, тексты и коллекции",
+    icon: "star",
   },
   settings: {
     label: "Настройки",
-    subtitle: "Сервер, пароль, резервные копии и импорт",
+    subtitle: "Пароль администратора, резервные копии и импорт",
     icon: "settings",
   },
 };
 
-export const NAV_ORDER = [
-  "overview",
-  "news",
-  "cards",
-  "directions",
-  "stats",
-  "steps",
-  "faq",
-  "sections",
-  "settings",
-];
+export const NAV_ORDER = ["overview", "news", "pages", "collections", "features", "settings"];
 
-export const CARD_GROUPS = [
-  "formats",
-  "aboutAudience",
-  "aboutWhat",
-  "accelConditions",
-  "accelGains",
-  "accelApply",
-];
-
-export const STEP_GROUPS = ["grantSteps", "accelSteps"];
-
-/* Винительный падеж для кнопки «Добавить …». */
-export const ADD_LABELS = {
-  news: "новость",
-  format: "формат",
-  direction: "направление",
-  iconCard: "карточку",
-  numCard: "карточку",
-  stat: "показатель",
-  step: "шаг",
-  faq: "вопрос",
-};
-
-/* Короткое название группы для вкладок, если в контенте нет заголовка. */
-export const GROUP_FALLBACK_TITLES = {
-  formats: "Форматы участия",
-  aboutAudience: "Аудитории",
-  aboutWhat: "Работа Академии",
-  accelConditions: "Условия акселератора",
-  accelGains: "Бонусы акселератора",
-  accelApply: "Заявка акселератора",
-  directions: "Направления исследований",
-  stats: "Академия в цифрах",
-  grantSteps: "Шаги подачи заявки",
-  accelSteps: "Этапы акселератора",
-  faq: "Частые вопросы",
+/* Иконки строк списка коллекций по шаблону. */
+export const TEMPLATE_ICONS = {
+  news: "news",
+  format: "cards",
+  direction: "compass",
+  iconCard: "cards",
+  numCard: "steps",
+  stat: "chart",
+  step: "steps",
+  faq: "help",
+  course: "book",
 };

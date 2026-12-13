@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CyberSandbox · standalone preview</title>
+    <link rel="stylesheet" href="../../shared/styles/site/tokens.css" />
+    <link rel="stylesheet" href="../../shared/styles/site/base.css" />
+    <link rel="stylesheet" href="../../shared/styles/site/components.css" />
+    <link rel="stylesheet" href="../../shared/styles/site/theme.css" />
+    <link rel="stylesheet" href="./sandbox.css" />
+    <style>
+      .preview-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px clamp(16px, 4vw, 48px);
+        border-bottom: 1px solid #dce9f9;
+        background: #fff;
+        font-family: var(--ff-base);
+      }
+      .preview-bar strong {
+        color: var(--text);
+        letter-spacing: 0.02em;
+      }
+      .preview-bar em {
+        font-style: normal;
+        color: var(--teal-700);
+      }
+      .preview-bar span {
+        font-family: var(--ff-mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+      .preview-hint {
+        margin-top: 14px;
+        font-family: var(--ff-mono);
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="preview-bar">
+      <strong>Академия <em>ИнфоТеКС</em></strong>
+      <span>standalone preview · без сборки</span>
+    </div>
+
+    <main class="section cs-section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow"><span class="eyebrow__num">05</span> Практика</p>
+          <h2>60 секунд в роли инженера ИБ</h2>
+          <p class="section-head__lead">
+            Сравните открытый канал с криптотуннелем, найдите дыру в правилах межсетевого экрана
+            и получите оценку навыков. Без установки и регистрации — прямо в браузере.
+          </p>
+        </div>
+
+        <div id="sandbox"></div>
+
+        <div class="cs-courses" aria-label="Программы по теме практикума">
+          <article class="cs-course">
+            <span class="cs-course__tag">Курс</span>
+            <h3 class="cs-course__title">Защищённые каналы связи на ViPNet</h3>
+            <p class="cs-course__text">
+              Криптографические протоколы, построение VPN и разбор реальных схем защиты каналов.
+            </p>
+            <div class="cs-course__foot">
+              <span class="cs-course__meta">32 ак. часа · онлайн</span>
+              <a class="cs-course__link" href="#programs">Подробнее →</a>
+            </div>
+          </article>
+          <article class="cs-course">
+            <span class="cs-course__tag">Практикум</span>
+            <h3 class="cs-course__title">Анализ логов и реагирование на инциденты</h3>
+            <p class="cs-course__text">
+              SSH, веб-логи, DNS и Windows Event Log: как находить атаку в шуме событий.
+            </p>
+            <div class="cs-course__foot">
+              <span class="cs-course__meta">16 ак. часов · практика</span>
+              <a class="cs-course__link" href="#programs">Подробнее →</a>
+            </div>
+          </article>
+        </div>
+
+        <p class="preview-hint">
+          Это превью без React/Vite: движок и стили подключаются напрямую. В сайте тот же движок
+          монтирует React-обёртка CyberSandboxSection.
+        </p>
+      </div>
+    </main>
+
+    <script type="module">
+      import { createCyberSandbox } from "./engine.js";
+      import { CTF_TASKS } from "./data.js";
+
+      // QA-сцены для скриншотов: ?scene=run | done | ctf | result
+      const scene = new URLSearchParams(location.search).get("scene");
+
+      const app = createCyberSandbox(document.getElementById("sandbox"), {
+        instant: scene === "done",
+        navigate: (path) => {
+          // В превью нет роутера — просто показываем, куда вела бы кнопка.
+          console.info("[preview] navigate:", path);
+          window.alert("В сайте это переход на " + path);
+        },
+      });
+
+      window.__cyberSandbox = app;
+
+      if (scene === "run") {
+        window.setTimeout(() => {
+          document.querySelector("#cs-panel-channel .cs-btn--primary")?.click();
+        }, 120);
+      }
+
+      if (scene === "done") {
+        document.querySelector("#cs-panel-channel .cs-btn--primary")?.click();
+      }
+
+      if (scene === "ctf") {
+        document.querySelector("#cs-tab-ctf")?.click();
+      }
+
+      // Сцена с неверным ответом: проверка подсветки и разбора.
+      if (scene === "answer") {
+        document.querySelector("#cs-tab-ctf")?.click();
+        document.querySelector('#cs-panel-ctf [data-option="r1"]')?.click();
+      }
+
+      if (scene === "result") {
+        document.querySelector("#cs-tab-ctf")?.click();
+        for (const task of CTF_TASKS) {
+          document
+            .querySelector(`#cs-panel-ctf [data-option="${task.correctId}"]`)
+            ?.click();
+          document.querySelector("#cs-panel-ctf .cs-feedback .cs-btn")?.click();
+        }
+      }
+
+      // Диагностика адаптива: ?debug=1 выводит элементы, вылезающие за вьюпорт.
+      if (new URLSearchParams(location.search).has("debug")) {
+        requestAnimationFrame(() => {
+          const viewport = document.documentElement.clientWidth;
+          const wide = [...document.querySelectorAll("body *")]
+            .filter((node) => node.getBoundingClientRect().right > viewport + 1)
+            .slice(0, 18)
+            .map((node) => {
+              const rect = node.getBoundingClientRect();
+              return `${node.tagName.toLowerCase()}.${String(node.className).replace(/\s+/g, ".")} right=${Math.round(rect.right)} width=${Math.round(rect.width)}`;
+            });
+          const debug = document.createElement("pre");
+          debug.id = "layout-debug";
+          debug.textContent = `viewport=${viewport} scrollWidth=${document.documentElement.scrollWidth}\n${wide.join("\n")}`;
+          document.body.prepend(debug);
+        });
+      }
+    </script>
+  </body>
+</html>

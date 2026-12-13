@@ -1,35 +1,74 @@
 #!/usr/bin/env node
 /* ============================================================================
-   ИнфоТеКС Академия — локальный сервер React-версии.
+   ИнфоТеКС Академия — сервер React-версии (Node.js, без зависимостей).
 
-   Отдаёт статическую сборку из ../build-react, API контента для админки и
-   API авторизации. Без зависимостей, Node.js 18+.
+   Отдаёт статическую сборку из ../build-react, CMS-контент, авторизацию,
+   портфолио, заявки конструктора и серверную админ-панель.
 
      node server.mjs                 → http://127.0.0.1:8080
      node server.mjs --port 3000
      node server.mjs --host 0.0.0.0  (небезопасно: откроет сайт в локальной сети)
 
-   API:
-     GET  /api/health
-     GET  /api/content
-     PUT  /api/content
-     GET  /api/backups
-     POST /api/restore   { name }
-     POST /api/auth/register | /api/auth/login | /api/auth/logout
-     GET  /api/auth/me
+   Публичные ручки:
+     GET  /api/health              {ok, name, version, updatedAt} — без путей/env
+     GET  /api/content             контент сайта
+     GET  /api/portfolio/...       портфолио (публичные страницы/ключ)
+     POST /api/auth/...            регистрация/вход с 2FA (lib/auth-api.mjs)
+     POST /api/constructor/leads   заявка конструктора (шифруется на диске)
+
+   Только с админ-сессией (cookie academy_admin, HttpOnly, SameSite=Strict):
+     PUT  /api/content             сохранение контента
+     GET  /api/backups             список резервных копий
+     POST /api/restore             восстановление из копии
+
+   Вход администратора: POST /api/admin/login (email+пароль) → OTP на e-mail
+   админа → POST /api/admin/login/verify → cookie. См. lib/admin-api.mjs.
+
+   Безопасность: строгий same-origin для всех mutating-запросов, CSP из
+   build-react/csp.json, HSTS при HTTPS, rate limit, generic-500 без утечек,
+   запрет отдачи служебных файлов (/lib/, /storage/, .enc, .map, .env, ADS).
    ========================================================================== */
+
+/* .env и рабочий каталог — строго до остальных импортов: модули читают env. */
+import { ENV_INFO } from "./lib/load-env.mjs";
 
 import http from "node:http";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { handleAuthApi } from "./lib/auth-api.mjs";
+import { createConstructorApi } from "./lib/constructor-api.mjs";
 import { getVaultInfo } from "./lib/auth-vault.mjs";
+import { handlePortfolioApi } from "./portfolio/api.mjs";
+import { getPublicKeyInfo } from "./portfolio/keys.mjs";
+import { getStoreInfo } from "./portfolio/store.mjs";
 import { LEGACY_PATHS } from "./src/shared/config/routes-meta.js";
+
+import {
+  HttpError,
+  assertSameOrigin,
+  readJsonBody,
+  requireJson,
+  baseSecurityHeaders,
+  pageSecurityHeaders,
+  isSecureRequest,
+  clearCookie,
+} from "./lib/http-security.mjs";
+import { getKeyInfo } from "./lib/master-key.mjs";
+import { handleAdminApi, getAdminFromRequest } from "./lib/admin-api.mjs";
+import { ADMIN_SESSION_COOKIE } from "./lib/admin-session.mjs";
+import { ensureAdminConfigured, getAdminStoreInfo } from "./lib/admin-vault.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(process.env.REACT_DIST || path.join(ROOT, "..", "build-react"));
+const PRODUCTION = String(process.env.NODE_ENV || "").trim() === "production";
+
+/* Публичные страницы портфолио рендерятся на клиенте: /verify/<publicId>
+   нельзя пререндерить заранее, поэтому сервер отдаёт оболочку /verify/. */
+const VERIFY_SHELL = path.join(DIST, "verify", "index.html");
+const VERIFY_PATH_RE = /^\/verify\/[A-Za-z0-9_-]{1,128}\/?$/;
 
 /* cms-schema.js — обычный ESM-модуль с default-экспортом схемы. */
 const { default: SCHEMA } = await import(
@@ -41,10 +80,33 @@ if (!SCHEMA) {
 }
 
 const CONTENT_FILE = path.join(DIST, "content.json");
-const SOURCE_CONTENT_FILE = path.join(ROOT, "content.json");
-const BACKUP_DIR = path.join(ROOT, ".data", "backups");
+/* Исходный content.json держим в актуальном состоянии после сохранений.
+   CONTENT_SOURCE_FILE позволяет проверить сохранение на временной копии. */
+const SOURCE_CONTENT_FILE = path.resolve(
+  process.env.CONTENT_SOURCE_FILE || path.join(ROOT, "content.json")
+);
+
+function resolveDir(value, fallback) {
+  const raw = String(value || "").trim();
+  if (!raw) return fallback;
+  /* Относительные пути из .env считаем от корня репозитория (load-env
+     переводит туда рабочий каталог), абсолютные — как есть. */
+  return path.resolve(process.cwd(), raw);
+}
+
+const BACKUP_DIR = resolveDir(process.env.BACKUP_DIR, path.join(ROOT, ".data", "backups"));
+const LEADS_DATA_DIR = resolveDir(process.env.LEADS_DATA_DIR, path.join(ROOT, ".data"));
+
 const MAX_BODY = 12 * 1024 * 1024;
 const MAX_BACKUPS = 50;
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/* Заявки конструктора обучения: зашифрованный append-only файл вне public. */
+const handleConstructorApi = createConstructorApi({
+  dataDir: LEADS_DATA_DIR,
+  readBody,
+  sendJson,
+});
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -65,14 +127,21 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
-  ".map": "application/json; charset=utf-8",
 };
 
-const SECURITY_HEADERS = {
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-  "X-Frame-Options": "SAMEORIGIN",
-};
+/* Сегменты, которые статикой не отдаются ни при каких условиях. */
+const DENY_SEGMENTS = new Set([
+  "lib",
+  "storage",
+  "tests",
+  "portfolio",
+  "scripts",
+  "node_modules",
+  "deploy",
+  ".git",
+  ".data",
+  ".tmp",
+]);
 
 /* ------------------------------------------------------------------- args */
 function argValue(names, fallback) {
@@ -95,25 +164,32 @@ function sendJson(res, status, data, headers) {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": body.length,
     "Cache-Control": "no-store",
-    ...SECURITY_HEADERS,
+    ...baseSecurityHeaders(),
     ...headers,
   });
   res.end(body);
 }
 
-function sendText(res, status, text, type = "text/plain; charset=utf-8") {
+function sendText(res, status, text, type = "text/plain; charset=utf-8", headers) {
   const body = Buffer.from(text, "utf8");
   res.writeHead(status, {
     "Content-Type": type,
     "Content-Length": body.length,
     "Cache-Control": "no-store",
-    ...SECURITY_HEADERS,
+    ...baseSecurityHeaders(),
+    ...headers,
   });
   res.end(body);
 }
 
-function redirect(res, location, status = 301) {
-  res.writeHead(status, { Location: location, "Cache-Control": "no-store" });
+function redirect(req, res, location, status = 301) {
+  const headers = {
+    Location: location,
+    "Cache-Control": "no-store",
+    ...baseSecurityHeaders(),
+  };
+  if (/^\/(admin|auth)(\/|$)/.test(location)) headers["X-Robots-Tag"] = "noindex, nofollow";
+  res.writeHead(status, headers);
   res.end();
 }
 
@@ -145,11 +221,112 @@ function backupName() {
 }
 
 async function readContent() {
-  return JSON.parse(await fsp.readFile(CONTENT_FILE, "utf8"));
+  try {
+    return JSON.parse(await fsp.readFile(CONTENT_FILE, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return JSON.parse(await fsp.readFile(SOURCE_CONTENT_FILE, "utf8"));
+    }
+    throw error;
+  }
 }
 
+/* Приводит любой присланный документ к схеме v2; сохраняем уже нормализованный
+   контент, чтобы админка, сайт и сборка видели одну и ту же версию. */
+function normalizeContentOrThrow(raw) {
+  let content;
+  try {
+    content = SCHEMA.normalizeContent(raw);
+  } catch {
+    throw new HttpError("Контент не удалось нормализовать.", 400, "CONTENT_INVALID");
+  }
+  if (!content || typeof content !== "object" || Array.isArray(content)) {
+    throw new HttpError("Контент должен быть объектом JSON.", 400, "CONTENT_INVALID");
+  }
+  return content;
+}
+
+function validateOrThrow(content) {
+  const report = SCHEMA.validateContent(content);
+  if (!report.ok) {
+    throw new HttpError(
+      "Контент не прошёл проверку.",
+      422,
+      "CONTENT_INVALID",
+      report.errors.slice(0, 30)
+    );
+  }
+  return report;
+}
+
+/* ------------------------------------------------------------------ CMS-страницы
+   Пользовательские страницы из content.json рендерятся на клиенте. Сборка кладёт
+   для них статический HTML в DIST/<slug>/index.html; если его ещё нет (страницу
+   только что создали в админке), отдаём SPA-оболочку с кодом 200, а не 404. */
+const cmsPagesCache = { file: "", mtimeMs: -1, size: -1, paths: null };
+
+function requestedPagePath(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (!decoded.startsWith("/")) decoded = "/" + decoded;
+  const trimmed = decoded.replace(/\/+$/, "");
+  return trimmed || "/";
+}
+
+async function cmsPagePaths() {
+  for (const file of [CONTENT_FILE, SOURCE_CONTENT_FILE]) {
+    let stats;
+    try {
+      stats = await fsp.stat(file);
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
+      continue;
+    }
+
+    if (cmsPagesCache.file === file && cmsPagesCache.mtimeMs === stats.mtimeMs && cmsPagesCache.size === stats.size) {
+      return cmsPagesCache.paths;
+    }
+
+    try {
+      const raw = JSON.parse(await fsp.readFile(file, "utf8"));
+      const content = SCHEMA.normalizeContent(raw);
+      const paths = new Set();
+      (Array.isArray(content.pages) ? content.pages : []).forEach((page) => {
+        if (!page || page.builtIn || page.visible === false) return;
+        if (typeof page.path !== "string" || !page.path || page.path === "/") return;
+        /* Некорректный slug сборка не генерирует — и fallback для него не нужен. */
+        if (typeof SCHEMA.isValidSlug === "function" && !SCHEMA.isValidSlug(page.slug)) return;
+        paths.add(page.path.replace(/\/+$/, ""));
+      });
+      cmsPagesCache.file = file;
+      cmsPagesCache.mtimeMs = stats.mtimeMs;
+      cmsPagesCache.size = stats.size;
+      cmsPagesCache.paths = paths;
+      return paths;
+    } catch {
+      /* Битый/недописанный content.json не должен ронять сервер. */
+    }
+  }
+  return new Set();
+}
+
+async function isCmsPageRequest(pathname) {
+  const pagePath = requestedPagePath(pathname);
+  if (!pagePath || pagePath === "/") return false;
+  const paths = await cmsPagePaths();
+  return paths.has(pagePath);
+}
+
+/* --------------------------------------------------------------- резервные копии */
 async function ensureBackupDir() {
-  await fsp.mkdir(BACKUP_DIR, { recursive: true });
+  await fsp.mkdir(BACKUP_DIR, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") {
+    await fsp.chmod(BACKUP_DIR, 0o700).catch(() => {});
+  }
 }
 
 async function backupCurrent() {
@@ -157,7 +334,7 @@ async function backupCurrent() {
     const raw = await fsp.readFile(CONTENT_FILE, "utf8");
     await ensureBackupDir();
     const name = backupName();
-    await fsp.writeFile(path.join(BACKUP_DIR, name), raw, "utf8");
+    await fsp.writeFile(path.join(BACKUP_DIR, name), raw, { encoding: "utf8", mode: 0o600 });
     await pruneBackups();
     return name;
   } catch (error) {
@@ -177,7 +354,7 @@ async function pruneBackups() {
 async function writeContent(content) {
   const payload = JSON.stringify(content, null, 2) + "\n";
   const tmp = `${CONTENT_FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, payload, "utf8");
+  await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
 
   /* На Windows/OneDrive rename поверх существующего файла иногда блокируется. */
   let renamed = false;
@@ -209,20 +386,9 @@ async function writeContent(content) {
      иначе следующая сборка вернула бы старые данные. */
   try {
     await fsp.writeFile(SOURCE_CONTENT_FILE, payload, "utf8");
-  } catch (error) {
-    console.warn("  ! не удалось обновить исходный content.json:", error.message);
+  } catch {
+    console.warn("  ! не удалось обновить исходный content.json");
   }
-}
-
-function validateOrThrow(content) {
-  const report = SCHEMA.validateContent(content);
-  if (!report.ok) {
-    const error = new Error("Контент не прошёл проверку");
-    error.status = 422;
-    error.details = report.errors.slice(0, 30);
-    throw error;
-  }
-  return report;
 }
 
 async function listBackups() {
@@ -242,81 +408,100 @@ async function listBackups() {
   }
 }
 
+/* ------------------------------------------------------------- админ-сессия */
+function requireAdminSession(req, res) {
+  const admin = getAdminFromRequest(req);
+  if (admin) return admin;
+
+  sendJson(
+    res,
+    401,
+    { ok: false, error: "Требуется вход", code: "UNAUTHORIZED" },
+    {
+      "Set-Cookie": clearCookie(ADMIN_SESSION_COOKIE, {
+        secure: isSecureRequest(req),
+        sameSite: "Strict",
+        path: "/",
+      }),
+    }
+  );
+  return null;
+}
+
 /* ------------------------------------------------------------------- API */
 async function handleApi(req, res, url) {
   const route = url.pathname;
+  const isRead = req.method === "GET" || req.method === "HEAD";
 
-  if (route === "/api/health" && req.method === "GET") {
+  if (route === "/api/health" && isRead) {
     let updatedAt = null;
     try {
-      updatedAt = (await readContent()).updatedAt || null;
+      const content = await readContent();
+      updatedAt = content && content.updatedAt ? content.updatedAt : null;
     } catch {
       updatedAt = null;
     }
+    /* Минимальный публичный ответ: никаких путей, версий Node и env. */
     sendJson(res, 200, {
       ok: true,
-      name: "infotecs-academy-react-cms",
-      version: 1,
-      node: process.version,
+      name: "infotecs-academy",
+      version: SCHEMA.CONTENT_VERSION,
       updatedAt,
-      dist: DIST,
     });
     return true;
   }
 
-  if (route === "/api/content" && req.method === "GET") {
+  if (route === "/api/content" && isRead) {
     sendJson(res, 200, await readContent());
     return true;
   }
 
   if (route === "/api/content" && req.method === "PUT") {
-    const raw = await readBody(req);
-    let content;
-    try {
-      content = JSON.parse(raw);
-    } catch {
-      sendJson(res, 400, { ok: false, error: "Тело запроса — не JSON" });
-      return true;
-    }
-    content.version = 1;
+    if (!requireAdminSession(req, res)) return true;
+    assertSameOrigin(req);
+    requireJson(req);
+
+    const payload = await readJsonBody(req, MAX_BODY);
+    /* Сохраняем уже нормализованный контент (схема v2), а не то, что прислали. */
+    const content = normalizeContentOrThrow(payload);
     content.updatedAt = new Date().toISOString();
     const report = validateOrThrow(content);
     const backup = await backupCurrent();
     await writeContent(content);
     console.log(
-      `  ✓ content.json сохранён (${report.stats.totalItems} элементов)` + (backup ? `, копия ${backup}` : "")
+      `  ✓ контент сохранён (v${content.version}: страниц ${report.stats.pages}, блоков ${report.stats.blocks}, элементов ${report.stats.totalItems})` +
+        (backup ? `, копия ${backup}` : "")
     );
     sendJson(res, 200, { ok: true, updatedAt: content.updatedAt, backup, stats: report.stats });
     return true;
   }
 
-  if (route === "/api/backups" && req.method === "GET") {
+  if (route === "/api/backups" && isRead) {
+    if (!requireAdminSession(req, res)) return true;
+    /* Имена копий — без абсолютных путей. */
     sendJson(res, 200, { ok: true, backups: await listBackups() });
     return true;
   }
 
   if (route === "/api/restore" && req.method === "POST") {
-    const raw = await readBody(req);
-    let payload;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      sendJson(res, 400, { ok: false, error: "Тело запроса — не JSON" });
-      return true;
-    }
+    if (!requireAdminSession(req, res)) return true;
+    assertSameOrigin(req);
+    requireJson(req);
+
+    const payload = await readJsonBody(req, 64 * 1024);
     const name = String(payload.name || "");
     if (!/^content-\d{8}-\d{6}\.json$/.test(name)) {
-      sendJson(res, 400, { ok: false, error: "Некорректное имя резервной копии" });
-      return true;
+      throw new HttpError("Некорректное имя резервной копии.", 400, "RESTORE_NAME_INVALID");
     }
+
     let content;
     try {
       content = JSON.parse(await fsp.readFile(path.join(BACKUP_DIR, name), "utf8"));
     } catch {
-      sendJson(res, 404, { ok: false, error: "Резервная копия не найдена" });
-      return true;
+      throw new HttpError("Резервная копия не найдена.", 404, "BACKUP_NOT_FOUND");
     }
-    content.version = 1;
+
+    content = normalizeContentOrThrow(content);
     content.updatedAt = new Date().toISOString();
     validateOrThrow(content);
     const backup = await backupCurrent();
@@ -326,11 +511,27 @@ async function handleApi(req, res, url) {
     return true;
   }
 
-  sendJson(res, 404, { ok: false, error: "Неизвестный метод API" });
-  return true;
+  throw new HttpError("Неизвестный метод API.", 404, "NOT_FOUND");
 }
 
 /* --------------------------------------------------------------- static */
+/* Запрет служебных сегментов: .env, *.enc, *.map, /lib/, /storage/, /.data/,
+   NTFS-ADS ("file:stream"), точки в начале сегмента (в т.ч. ".."). */
+function denyReason(decoded) {
+  if (decoded.includes("\0")) return 400;
+  const segments = decoded.split(/[\\/]+/).filter(Boolean);
+
+  for (const segment of segments) {
+    if (segment.includes(":")) return 404;
+    const lower = segment.toLowerCase();
+    if (segment.startsWith(".")) return 404;
+    if (DENY_SEGMENTS.has(lower)) return 404;
+    if (lower.endsWith(".enc") || lower.endsWith(".map")) return 404;
+    if (lower === ".env" || lower.startsWith(".env.")) return 404;
+  }
+  return 0;
+}
+
 function resolveStatic(pathname) {
   let decoded;
   try {
@@ -338,17 +539,33 @@ function resolveStatic(pathname) {
   } catch {
     return { error: 400 };
   }
-  if (decoded.includes("\0")) return { error: 400 };
   if (decoded === "/" || decoded === "") decoded = "/index.html";
 
-  const segments = decoded.split(/[\\/]+/).filter(Boolean);
-  if (segments.some((segment) => segment.startsWith("."))) return { error: 404 };
+  const denied = denyReason(decoded);
+  if (denied) return { error: denied };
 
   const absolute = path.resolve(DIST, "." + decoded);
   const relative = path.relative(DIST, absolute);
   if (relative.startsWith("..") || path.isAbsolute(relative)) return { error: 404 };
 
   return { file: absolute };
+}
+
+async function sendHtmlFile(req, res, file, status, pathname) {
+  let body;
+  try {
+    body = await fsp.readFile(file);
+  } catch {
+    return false;
+  }
+  res.writeHead(status, {
+    "Content-Type": MIME[".html"],
+    "Content-Length": body.length,
+    "Cache-Control": "no-store",
+    ...(await pageSecurityHeaders(pathname, { https: isSecureRequest(req) })),
+  });
+  res.end(req.method === "HEAD" ? undefined : body);
+  return true;
 }
 
 async function serveStatic(req, res, url) {
@@ -361,16 +578,18 @@ async function serveStatic(req, res, url) {
 
   /* Старые .html-адреса → маршруты React-приложения. */
   if (LEGACY_PATHS[pathname]) {
-    redirect(res, LEGACY_PATHS[pathname] + url.search, 301);
+    redirect(req, res, LEGACY_PATHS[pathname] + url.search, 301);
     return;
   }
 
   if (pathname === "/admin" || pathname === "/admin.html") {
-    redirect(res, "/admin/", 301);
+    redirect(req, res, "/admin/", 301);
     return;
   }
 
-  const resolved = resolveStatic(pathname === "/admin/" ? "/admin/index.html" : pathname);
+  const resolved = VERIFY_PATH_RE.test(pathname)
+    ? { file: VERIFY_SHELL }
+    : resolveStatic(pathname === "/admin/" ? "/admin/index.html" : pathname);
   if (resolved.error) {
     sendText(res, resolved.error, resolved.error === 400 ? "Bad Request" : "Not Found");
     return;
@@ -385,19 +604,18 @@ async function serveStatic(req, res, url) {
       stats = await fsp.stat(file);
     }
   } catch {
-    const notFound = path.join(DIST, "404.html");
-    try {
-      const body = await fsp.readFile(notFound);
-      res.writeHead(404, {
-        "Content-Type": MIME[".html"],
-        "Content-Length": body.length,
-        "Cache-Control": "no-store",
-        ...SECURITY_HEADERS,
-      });
-      res.end(req.method === "HEAD" ? undefined : body);
-    } catch {
-      sendText(res, 404, "Not Found");
+    /* Файла нет. Если адрес принадлежит видимой пользовательской странице CMS,
+       отдаём оболочку сборки с кодом 200: клиентский роутер отрендерит страницу
+       по content.json. Для остальных адресов — прежняя 404.html. */
+    if (await isCmsPageRequest(pathname)) {
+      const shell = path.join(DIST, "cms-shell.html");
+      const fallback = (await fsp.stat(shell).then((entry) => entry.isFile()).catch(() => false))
+        ? shell
+        : path.join(DIST, "index.html");
+      if (await sendHtmlFile(req, res, fallback, 200, pathname)) return;
     }
+    if (await sendHtmlFile(req, res, path.join(DIST, "404.html"), 404, pathname)) return;
+    sendText(res, 404, "Not Found");
     return;
   }
 
@@ -405,12 +623,18 @@ async function serveStatic(req, res, url) {
   const type = MIME[ext] || "application/octet-stream";
   const cache = ext === ".html" || ext === ".json" ? "no-store" : "public, max-age=3600";
 
-  res.writeHead(200, {
+  const headers = {
     "Content-Type": type,
     "Content-Length": stats.size,
     "Cache-Control": cache,
-    ...SECURITY_HEADERS,
-  });
+  };
+  if (ext === ".html") {
+    Object.assign(headers, await pageSecurityHeaders(pathname, { https: isSecureRequest(req) }));
+  } else {
+    Object.assign(headers, baseSecurityHeaders());
+  }
+
+  res.writeHead(200, headers);
 
   if (req.method === "HEAD") {
     res.end();
@@ -425,59 +649,119 @@ async function serveStatic(req, res, url) {
   stream.pipe(res);
 }
 
+/* ------------------------------------------------------------------- ошибки */
+function respondError(req, res, error) {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+
+  const status = Number(error && error.status) || 500;
+  const code = (error && error.code) || (status === 500 ? "INTERNAL_ERROR" : undefined);
+
+  if (status >= 500) {
+    /* В лог — только метод/путь/класс: без сообщений, ПДн и стеков. */
+    console.error(
+      `  ✗ ${req.method} ${String(req.url || "").slice(0, 160)} → ${status} (${(error && error.name) || "Error"}${
+        code ? ":" + code : ""
+      })`
+    );
+  }
+
+  const body = {
+    ok: false,
+    error:
+      status >= 500
+        ? PRODUCTION
+          ? "Внутренняя ошибка сервера."
+          : (error && error.message) || "Внутренняя ошибка сервера."
+        : (error && error.message) || "Ошибка запроса.",
+    code,
+  };
+  if (error && Array.isArray(error.details)) body.details = error.details;
+
+  sendJson(res, status, body, error && error.headers ? error.headers : undefined);
+}
+
 /* --------------------------------------------------------------- server */
 const server = http.createServer(async (req, res) => {
   const started = Date.now();
   let url;
   try {
-    url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    /* Фиксированная база: Host из запроса не влияет на разбор URL (Host poisoning).
+       Ведущие "//" схлопываем, чтобы "//host/path" не превращался в чужой host. */
+    const rawUrl = String(req.url || "/");
+    const safeUrl = rawUrl.startsWith("/") ? rawUrl.replace(/^\/{2,}/, "/") : "/";
+    url = new URL(safeUrl, "http://localhost");
   } catch {
     sendText(res, 400, "Bad Request");
     return;
   }
 
   res.on("finish", () => {
-    const ms = Date.now() - started;
     if (url.pathname.startsWith("/api/")) {
-      console.log(`  ${req.method} ${url.pathname} → ${res.statusCode} (${ms} ms)`);
+      const ms = Date.now() - started;
+      console.log(`  ${req.method} ${url.pathname.slice(0, 120)} → ${res.statusCode} (${ms} ms)`);
     }
   });
 
   try {
-    if (url.pathname.startsWith("/api/auth/")) {
-      await handleAuthApi(req, res, url, sendJson);
-      return;
-    }
     if (url.pathname.startsWith("/api/")) {
+      /* Единая CSRF-проверка для всех изменяющих запросов, включая auth/admin. */
+      if (MUTATING_METHODS.has(req.method)) assertSameOrigin(req);
+
+      if (url.pathname.startsWith("/api/admin/")) {
+        await handleAdminApi(req, res, url, sendJson);
+        return;
+      }
+      if (url.pathname.startsWith("/api/constructor/")) {
+        await handleConstructorApi(req, res, url);
+        return;
+      }
+      if (url.pathname.startsWith("/api/portfolio/")) {
+        await handlePortfolioApi(req, res, url, sendJson);
+        return;
+      }
+      if (url.pathname.startsWith("/api/auth/")) {
+        await handleAuthApi(req, res, url, sendJson);
+        return;
+      }
       await handleApi(req, res, url);
       return;
     }
     await serveStatic(req, res, url);
   } catch (error) {
-    const status = error.status || 500;
-    if (status === 422) {
-      console.warn("  ✗ контент отклонён:", error.details?.length || 0, "ошибок");
-      sendJson(res, 422, {
-        ok: false,
-        error: error.message,
-        details: error.details || [],
-      });
-      return;
-    }
-    console.error("  ✗", error);
-    if (!res.headersSent) {
-      sendJson(res, status, { ok: false, error: error.message || "Внутренняя ошибка" });
-    } else {
-      res.destroy();
-    }
+    respondError(req, res, error);
+  }
+});
+
+/* Таймауты и лимиты: медленные/огромные заголовки не должны держать процесс. */
+server.headersTimeout = 20_000;
+server.requestTimeout = 120_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 100;
+
+server.on("clientError", (error, socket) => {
+  if (!socket || !socket.writable) {
+    if (socket) socket.destroy();
+    return;
+  }
+  if (error && ["ECONNRESET", "EPIPE"].includes(error.code)) {
+    socket.destroy();
+    return;
+  }
+  try {
+    socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+  } catch {
+    socket.destroy();
   }
 });
 
 server.on("error", (error) => {
   if (error.code === "EADDRINUSE") {
-    console.error(`\nПорт ${PORT} уже занят. Запустите с другим портом:\n  node server.mjs --port 8081\n`);
+    console.error(`\nПорт ${PORT} уже занят. Запустите с другим портом:\n  node server.mjs --port ${PORT + 1}\n`);
   } else {
-    console.error(error);
+    console.error("Не удалось запустить сервер:", error.code || error.name);
   }
   process.exitCode = 1;
 });
@@ -487,24 +771,118 @@ if (!fs.existsSync(path.join(DIST, "index.html"))) {
   process.exit(1);
 }
 
+if (PRODUCTION && String(process.env.COOKIE_SECURE || "") !== "1" && String(process.env.HTTPS || "") !== "1") {
+  console.warn(
+    "  ! production без COOKIE_SECURE=1/HTTPS=1: cookie всё равно будут помечены Secure, " +
+      "но снаружи должен быть TLS-терминатор."
+  );
+}
+
+/* Вся асинхронная инициализация — ДО listen: запрос не должен застать сервер
+   без созданного админа и без ключей шифрования. */
+async function bootstrap() {
+  let adminState = null;
+  try {
+    adminState = await ensureAdminConfigured();
+  } catch (error) {
+    console.warn(`  ! админ-хранилище недоступно: ${(error && error.name) || "Error"}`);
+  }
+
+  try {
+    await handleConstructorApi.ready?.();
+  } catch {
+    /* миграция не критична для старта */
+  }
+
+  let portfolio = null;
+  try {
+    portfolio = {
+      key: await getPublicKeyInfo(),
+      store: getStoreInfo(),
+    };
+  } catch (error) {
+    console.warn(`  ! портфолио: ключ подписи недоступен — ${(error && error.name) || "Error"}`);
+  }
+
+  let delivery = { email: "none", voice: "none" };
+  try {
+    const { describeDelivery } = await import("./lib/otp-delivery.mjs");
+    delivery = describeDelivery();
+  } catch (error) {
+    console.warn(`  ! доставка кодов недоступна: ${(error && error.name) || "Error"}`);
+  }
+
+  return {
+    vault: getVaultInfo(),
+    keyInfo: getKeyInfo(),
+    adminStore: getAdminStoreInfo(),
+    adminState,
+    portfolio,
+    delivery,
+  };
+}
+
+const bootstrapped = await bootstrap();
+
 server.listen(PORT, HOST, () => {
   const host = HOST === "0.0.0.0" ? "localhost" : HOST;
-  const vault = getVaultInfo();
+
   console.log("");
-  console.log("  ИнфоТеКС Академия — React-версия");
+  console.log("  ИнфоТеКС Академия — сервер");
   console.log("  ────────────────────────────────────");
+  if (ENV_INFO.rootFile || ENV_INFO.appFile) {
+    console.log(`  Окружение: ${[ENV_INFO.rootFile, ENV_INFO.appFile].filter(Boolean).join(", ")}`);
+  }
   console.log(`  Сайт:      http://${host}:${PORT}/`);
   console.log(`  Админка:   http://${host}:${PORT}/admin/`);
   console.log(`  Сборка:    ${DIST}`);
   console.log(`  Контент:   ${CONTENT_FILE}`);
   console.log(`  Копии:     ${BACKUP_DIR}`);
-  console.log(`  Аккаунты:  ${vault.dataFile}`);
+  console.log(`  Аккаунты:  ${bootstrapped.vault.dataFile}`);
   console.log(
-    `             AES-256-GCM, ${
-      vault.insidePublicDir ? "ВНИМАНИЕ: путь внутри public — регистрация будет отклонена" : "вне public — статикой не отдаётся"
+    `  Ключ:      ${
+      bootstrapped.keyInfo.keyFromEnv ? "AUTH_MASTER_KEY (переменная окружения)" : bootstrapped.keyInfo.keyFile
     }`
   );
-  console.log(`  Ключ:      ${vault.keyFromEnv ? "AUTH_MASTER_KEY (переменная окружения)" : vault.keyFile}`);
+  console.log(`  Админ:     ${bootstrapped.adminStore.file}`);
+
+  const state = bootstrapped.adminState;
+  console.log(
+    state && state.configured
+      ? `             ${state.bootstrapped ? "создан из ADMIN_EMAIL/ADMIN_PASSWORD" : "настроен"}`
+      : "             не настроен: задайте ADMIN_EMAIL и ADMIN_PASSWORD (≥ 12 символов, буквы и цифры)"
+  );
+
+  if (bootstrapped.portfolio) {
+    console.log(`  Портфолио: http://${host}:${PORT}/verify/<publicId>`);
+    console.log(
+      `  Подпись:   ${bootstrapped.portfolio.key.keyId} (${bootstrapped.portfolio.key.algorithm}, ${bootstrapped.portfolio.key.source})`
+    );
+    console.log(`  Хранилище: ${bootstrapped.portfolio.store.file}`);
+  }
+
+  console.log(`  Заявки:    ${path.join(LEADS_DATA_DIR, "constructor-leads.enc")} (шифрованные)`);
+
+  /* Доставка кодов второго фактора: предупреждаем сразу, а не при первом входе. */
+  const delivery = bootstrapped.delivery || { email: "none", voice: "none" };
+  console.log(`  Коды:      почта — ${delivery.email}, звонок — ${delivery.voice}`);
+  if (delivery.email === "none") {
+    console.warn(
+      "  ! коды на почту не настроены (SMTP_*): регистрация, вход и админка будут недоступны."
+    );
+    console.warn(
+      "    Для локальной проверки задайте OTP_DEV_ECHO=1 (в production запрещено), для выкладки — SMTP_*."
+    );
+  }
+  if (delivery.voice === "none") {
+    console.warn(
+      "  ! коды звонком не настроены (VOICE_PROVIDER=none): подтверждение телефона будет недоступно."
+    );
+  }
+  if (delivery.email === "console" || delivery.voice === "console") {
+    console.warn("  ! OTP_DEV_ECHO=1: коды видны в ответе API и в логе — только для локальной проверки.");
+  }
+
   console.log("");
   console.log("  Ctrl+C — остановить.");
   console.log("");

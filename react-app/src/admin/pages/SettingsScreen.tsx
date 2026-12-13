@@ -1,13 +1,11 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import schema from "@/entities/content/model/schema";
-import { ADMIN_URL, API_BASE, CONTENT_URL } from "@/admin/shared/lib/api";
 import {
-  resetPasswordRecord,
-  savePasswordHash,
-  sha256,
-  verifyPassword,
-} from "@/admin/shared/lib/auth";
+  ADMIN_URL,
+  adminChangePassword,
+  isUnauthorized,
+} from "@/admin/shared/lib/api";
 import { errorText, fileSize, formatDateTime, normalizeContent } from "@/admin/shared/lib/utils";
 import { useAdmin } from "@/admin/app/context";
 import AdminIcon from "@/admin/widgets/AdminIcon";
@@ -22,6 +20,16 @@ function SettingsCard({ title, actions, children }) {
       {children}
     </div>
   );
+}
+
+/** Проверка требований к новому паролю администратора (контракт 3.6). */
+function passwordProblem(value) {
+  const text = String(value || "");
+  if (text.length < 12) return "Новый пароль должен быть не короче 12 символов.";
+  if (!/[A-Za-zА-Яа-яЁё]/.test(text) || !/\d/.test(text)) {
+    return "Новый пароль должен содержать буквы и цифры.";
+  }
+  return "";
 }
 
 export default function SettingsScreen() {
@@ -41,6 +49,9 @@ export default function SettingsScreen() {
     toast,
     loadBackups,
     restoreBackup,
+    sessionLost,
+    adminEmail,
+    logout,
   } = admin;
 
   const importRef = useRef(null);
@@ -51,6 +62,7 @@ export default function SettingsScreen() {
   const [password, setPassword] = useState({ current: "", next: "", repeat: "" });
   const [passwordStatus, setPasswordStatus] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -81,7 +93,9 @@ export default function SettingsScreen() {
     toast({
       type: online ? "ok" : "warn",
       title: online ? "Сервер отвечает" : "Сервер не найден",
-      text: online ? "Публикация сможет сохранять файл." : "Запустите npm start в папке проекта.",
+      text: online
+        ? "Публикация сохранит контент на сервере."
+        : "Проверьте соединение с сервером и повторите попытку.",
     });
   }
 
@@ -117,7 +131,7 @@ export default function SettingsScreen() {
 
     const ok = await confirm({
       title: "Заменить весь контент?",
-      text: "Текущие новости, карточки и разделы будут заменены содержимым файла. Это действие можно отменить только повторным импортом.",
+      text: "Текущие страницы, коллекции, новости, функции и модули будут заменены содержимым файла. Это действие можно отменить только повторным импортом или резервной копией.",
       okLabel: "Импортировать",
       tone: "danger",
     });
@@ -138,45 +152,57 @@ export default function SettingsScreen() {
 
   async function handlePasswordSubmit(event) {
     event.preventDefault();
+    if (passwordBusy) return;
     setPasswordStatus("");
-    const current = password.current;
-    const next = password.next;
-    const repeat = password.repeat;
-    if (next.length < 6) {
-      setPasswordStatus("Новый пароль должен быть не короче 6 символов.");
+
+    const { current, next, repeat } = password;
+    if (!current) {
+      setPasswordStatus("Введите текущий пароль.");
+      return;
+    }
+    const problem = passwordProblem(next);
+    if (problem) {
+      setPasswordStatus(problem);
       return;
     }
     if (next !== repeat) {
       setPasswordStatus("Пароли не совпадают.");
       return;
     }
+
     setPasswordBusy(true);
     try {
-      const ok = await verifyPassword(current);
-      if (!ok) throw new Error("Текущий пароль неверен.");
-      const hash = await sha256(next);
-      savePasswordHash(hash);
+      await adminChangePassword(current, next);
       setPassword({ current: "", next: "", repeat: "" });
       setPasswordStatus("Пароль обновлён.");
-      toast({ type: "ok", title: "Пароль изменён" });
-    } catch (error) {
-      setPasswordStatus(error.message || "Не удалось изменить пароль.");
+      toast({
+        type: "ok",
+        title: "Пароль изменён",
+        text: "Другие сессии администратора завершены.",
+      });
+    } catch (failure) {
+      if (isUnauthorized(failure)) {
+        sessionLost();
+        return;
+      }
+      if (failure && failure.status === 422 && typeof failure.message === "string") {
+        setPasswordStatus(failure.message);
+      } else {
+        setPasswordStatus(errorText(failure) || "Не удалось изменить пароль.");
+      }
     } finally {
       setPasswordBusy(false);
     }
   }
 
-  async function handleResetPassword() {
-    const ok = await confirm({
-      title: "Сбросить пароль?",
-      text: "Пароль вернётся к стандартному «admin». Используйте, если забыли свой.",
-      okLabel: "Сбросить",
-      tone: "danger",
-    });
-    if (!ok) return;
-    resetPasswordRecord();
-    setPasswordStatus("");
-    toast({ type: "ok", title: "Пароль сброшен", text: "Теперь действует «admin»." });
+  async function handleLogout() {
+    if (logoutBusy) return;
+    setLogoutBusy(true);
+    try {
+      await logout();
+    } finally {
+      setLogoutBusy(false);
+    }
   }
 
   const info = server.info || {};
@@ -185,16 +211,18 @@ export default function SettingsScreen() {
     <div>
       <div className="screen-head">
         <div className="screen-head__text">
+          <p className="eyebrow">Настройки сайта</p>
           <h2>Настройки</h2>
           <p>
-            Локальный сервер, публикация, резервные копии и пароль администратора. Все данные
-            остаются на этом компьютере.
+            Публикация контента и резервные копии на сервере, доступ к админ-панели и пароль
+            администратора. CMS v2: страницы с блоками, коллекции записей, новости, функции и
+            модули сайта.
           </p>
         </div>
       </div>
 
       <SettingsCard
-        title="Локальный сервер"
+        title="Сервер"
         actions={
           <>
             <button className="btn btn--ghost btn--sm" type="button" onClick={handleRefreshServer}>
@@ -211,35 +239,36 @@ export default function SettingsScreen() {
         <div className="status-line">
           <span className={`dot ${server.online ? "dot--ok" : "dot--warn"}`} />
           {server.online
-            ? "Подключён: публикация сразу пишет content.json и создаёт резервную копию."
-            : "Не найден. Запустите npm start и откройте админку с локального сервера."}
+            ? "Подключён: публикация сразу сохраняет контент на сервере и создаёт резервную копию."
+            : "Нет связи с сервером. Изменения сохраняются в черновик до восстановления соединения."}
         </div>
         <dl className="kv">
           <dt>Статус</dt>
-          <dd>{server.online ? "Онлайн" : "Статический режим"}</dd>
-          <dt>Node.js</dt>
-          <dd>{info.node || "—"}</dd>
+          <dd>{server.online ? "Онлайн" : "Нет связи"}</dd>
           <dt>Версия API</dt>
           <dd>{info.version || "—"}</dd>
           <dt>Контент обновлён</dt>
           <dd>{formatDateTime(info.updatedAt || content.updatedAt)}</dd>
-          <dt>API</dt>
+          <dt>Версия схемы</dt>
           <dd>
-            GET {API_BASE}/content · PUT {API_BASE}/content · GET {API_BASE}/backups · POST{" "}
-            {API_BASE}/restore
+            {content.version} · ожидается {schema.CONTENT_VERSION}
           </dd>
-          <dt>Файл</dt>
-          <dd>content.json</dd>
-          <dt>Резервные копии</dt>
-          <dd>.data/backups/</dd>
+          <dt>Страницы и блоки</dt>
+          <dd>
+            {content.pages.length} /{" "}
+            {content.pages.reduce(
+              (sum, page) => sum + (Array.isArray(page.blocks) ? page.blocks.length : 0),
+              0
+            )}
+          </dd>
+          <dt>Коллекции</dt>
+          <dd>{Object.keys(content.groups || {}).length}</dd>
           <dt>Админка</dt>
           <dd>{ADMIN_URL}</dd>
-          <dt>Fallback</dt>
-          <dd>{CONTENT_URL}</dd>
         </dl>
         <p className="panel__note">
-          Без сервера админка читает статический content.json и сохраняет изменения в файл через
-          скачивание. Не публикуйте админку в открытом доступе: это локальный инструмент.
+          Публикация и резервные копии выполняются на сервере. Без связи с сервером изменения
+          сохраняются в черновик.
         </p>
       </SettingsCard>
 
@@ -264,7 +293,7 @@ export default function SettingsScreen() {
           </button>
           <button className="btn btn--ghost btn--sm" type="button" onClick={reloadContent}>
             <AdminIcon name="refresh" />
-            Перечитать с диска
+            Перечитать с сервера
           </button>
           <button className="btn btn--ghost btn--sm" type="button" onClick={runValidation}>
             <AdminIcon name="check" />
@@ -282,8 +311,9 @@ export default function SettingsScreen() {
           onChange={handleImportFile}
         />
         <p className="panel__note">
-          Импорт заменяет весь контент и не публикует его автоматически. Перед заменой скачайте
-          текущую версию или создайте резервную копию.
+          Импорт читает файл, приводит его к актуальной схеме CMS v2 и заменяет весь контент, но не
+          публикует его автоматически. Перед заменой скачайте текущую версию или создайте резервную
+          копию.
         </p>
       </SettingsCard>
 
@@ -301,7 +331,7 @@ export default function SettingsScreen() {
         }
       >
         {!server.online ? (
-          <p className="panel__note">Резервные копии доступны при запущенном локальном сервере.</p>
+          <p className="panel__note">Резервные копии доступны при подключённом сервере.</p>
         ) : backupsLoading ? (
           <p className="panel__note">Загрузка…</p>
         ) : backupsError ? (
@@ -342,7 +372,13 @@ export default function SettingsScreen() {
         )}
       </SettingsCard>
 
-      <SettingsCard title="Пароль администратора">
+      <SettingsCard title="Аккаунт администратора">
+        <dl className="kv">
+          <dt>Почта</dt>
+          <dd>{adminEmail || "—"}</dd>
+          <dt>Сессия</dt>
+          <dd>Защищённая cookie администратора</dd>
+        </dl>
         <form className="password-form" onSubmit={handlePasswordSubmit} noValidate>
           <label className="field">
             <span className="field__label">Текущий пароль</span>
@@ -361,7 +397,7 @@ export default function SettingsScreen() {
               className="input"
               type="password"
               autoComplete="new-password"
-              minLength={6}
+              minLength={12}
               required
               value={password.next}
               onChange={(event) => setPassword({ ...password, next: event.target.value })}
@@ -373,7 +409,7 @@ export default function SettingsScreen() {
               className="input"
               type="password"
               autoComplete="new-password"
-              minLength={6}
+              minLength={12}
               required
               value={password.repeat}
               onChange={(event) => setPassword({ ...password, repeat: event.target.value })}
@@ -382,29 +418,24 @@ export default function SettingsScreen() {
           <p className="panel__note settings-password-status" role="status">
             {passwordStatus}
           </p>
-          <div>
+          <div className="settings-actions">
             <button className="btn btn--brand btn--sm" type="submit" disabled={passwordBusy}>
               {passwordBusy ? "Сохраняю…" : "Сменить пароль"}
+            </button>
+            <button
+              className="btn btn--ghost btn--sm"
+              type="button"
+              onClick={handleLogout}
+              disabled={logoutBusy}
+            >
+              <AdminIcon name="key" />
+              {logoutBusy ? "Выхожу…" : "Выйти из админ-панели"}
             </button>
           </div>
         </form>
         <p className="panel__note">
-          Пароль хранится как SHA-256 в localStorage этого браузера. Это защита от случайных правок
-          на локальной машине, а не полноценная аутентификация: не выкладывайте админку в открытый
-          доступ.
-        </p>
-      </SettingsCard>
-
-      <SettingsCard title="Локальные данные">
-        <div className="settings-actions">
-          <button className="btn btn--danger btn--sm" type="button" onClick={handleResetPassword}>
-            <AdminIcon name="key" />
-            Сбросить пароль к «admin»
-          </button>
-        </div>
-        <p className="panel__note">
-          Сброс пароля действует только в этом браузере. Если вы забыли пароль — это единственный
-          способ вернуть доступ. Черновик удаляется кнопкой «Удалить черновик» выше.
+          Пароль должен быть не короче 12 символов и содержать буквы и цифры. После смены пароля
+          другие сессии администратора завершаются.
         </p>
       </SettingsCard>
     </div>

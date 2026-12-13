@@ -1,7 +1,10 @@
-// @ts-nocheck
 import { createContext, useContext } from "react";
 
-export const AdminContext = createContext(null);
+/**
+ * Состояние админки. Полный набор полей задаёт AdminApp; тип намеренно
+ * широкий, чтобы экраны не дублировали описание всего стора.
+ */
+export const AdminContext = createContext<any>(null);
 
 export function useAdmin() {
   const value = useContext(AdminContext);

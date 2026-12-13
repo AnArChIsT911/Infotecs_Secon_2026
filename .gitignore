@@ -1,23 +1,42 @@
-# Промежуточные варианты дизайна — не входят в основной билд.
-/test/
-/test1488/
-/build-redesign/
-/news-infotecs-academy.txt
+# ---------------------------------------------------------------------------
+# Единый стек: исходники — react-app/, готовая сборка — build-react/.
+# Всё, что ниже, — локальные зависимости, артефакты и секреты. Они не в git.
+# ---------------------------------------------------------------------------
 
-# Служебные файлы сборки и резервные копии контента.
-.tmp/
-*.tmp
-build/assets/data/backups/
-build/assets/data/*.tmp
-build-redesign/assets/data/backups/
-build-redesign/assets/data/*.tmp
-
-# React-версия: зависимости, временная SSR-сборка, локальные данные.
+# Зависимости и кеши Node/Vite.
+/node_modules/
 /react-app/node_modules/
 /react-app/.ssr/
+/react-app/.vite/
+npm-debug.log*
+yarn-error.log*
+
+# Временные файлы сборки, проверок и скриншотов (в т.ч. react-app/.tmp/).
+.tmp/
+*.tmp
+
+# Локальные данные работы админки: резервные копии контента и черновики.
 /react-app/.data/
 /react-app/content.json.tmp
 
-# Зашифрованное хранилище аккаунтов и мастер-ключ: только локально, не в git.
+# Зашифрованное хранилище аккаунтов и мастер-ключ: только локально.
 /storage/
 *.key
+
+# Переменные окружения выкладки содержат секреты (AUTH_MASTER_KEY, SMTP_PASS,
+# пароль bootstrap-админа). В git попадает только шаблон.
+.env
+.env.*
+!.env.example
+
+# Ключи модуля «Крипто-верифицируемое портфолио»: никогда не коммитятся.
+# По умолчанию лежат вне проекта (~/.infotecs-academy), но подстрахуемся.
+portfolio-signing-key.pem
+portfolio-store.key
+
+# Служебные файлы ОС и редакторов.
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

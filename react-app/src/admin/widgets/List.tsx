@@ -34,6 +34,12 @@ export function RowThumb({ template, item, index }) {
   if (template === "format") {
     return <AdminIcon name="cards" />;
   }
+  if (template === "course") {
+    return <AdminIcon name="book" />;
+  }
+  if (template === "numCard") {
+    return <span className="row__step">{String(index + 1).padStart(2, "0")}</span>;
+  }
   return <span className="row__step">{String(index + 1).padStart(2, "0")}</span>;
 }
 
@@ -59,7 +65,7 @@ export function RowMeta({ template, item, group, content }) {
       <>
         {countLabel(topics, ["тема", "темы", "тем"])}
         <Separator />
-        {pagesLabel(group && group.pages)}
+        {pagesLabel(content, group && group.pages)}
       </>
     );
   }
@@ -85,9 +91,28 @@ export function RowMeta({ template, item, group, content }) {
       </>
     );
   }
+  if (template === "course") {
+    return (
+      <>
+        {item.tag || "Курс"}
+        {item.meta ? (
+          <>
+            <Separator />
+            {item.meta}
+          </>
+        ) : null}
+        {item.linkHref ? (
+          <>
+            <Separator />
+            <span className="row-path">{item.linkHref}</span>
+          </>
+        ) : null}
+      </>
+    );
+  }
   return (
     <>
-      {group && group.pages ? pagesLabel(group.pages) : null}
+      {group && group.pages ? pagesLabel(content, group.pages) : null}
       {item.linkLabel ? (
         <>
           {group && group.pages ? <Separator /> : null}

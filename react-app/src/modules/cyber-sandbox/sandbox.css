@@ -1,0 +1,2175 @@
+﻿/* ============================================================================
+   CyberSandbox — оформление практикума «60 секунд в роли инженера ИБ».
+
+   Язык редизайна-2026: тёмное стекло в фирменных синих тонах (#103f74 →
+   #072f6b), циановые свечения и тонкая сетка, Tektur в заголовках, пилюли,
+   крупные скругления и читаемые размеры текста. Светлая секция вокруг —
+   та же семья, что и остальные блоки главной.
+
+   Все классы с префиксом .cs-, модуль удаляется без следов в других зонах.
+   Логика (engine.js / logic.js / data.js) не меняется: только представление.
+   ========================================================================== */
+
+/* ───────────────────────────── секция на главной ───────────────────────────── */
+
+.cs-section {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(900px 420px at 6% -8%, rgba(54, 169, 225, 0.12), transparent 62%),
+    radial-gradient(720px 420px at 100% 4%, rgba(100, 194, 200, 0.12), transparent 64%),
+    linear-gradient(180deg, #ffffff 0%, #f1f8fe 100%);
+}
+
+/* Тонкая синяя сетка на светлой подложке — «техно»-намёк брендбука. */
+.cs-section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(25, 97, 172, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25, 97, 172, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(70% 60% at 50% 0%, #000 10%, transparent 100%);
+}
+
+.cs-host {
+  margin-top: 4px;
+}
+
+.cs-fallback {
+  padding: 22px;
+  border: 1px dashed var(--brand-line, #b9cfe6);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text-muted, #52708f);
+  font-size: var(--fs-sm, 14px);
+}
+
+/* ───────────────────────────────── terminal ───────────────────────────────── */
+
+.cs {
+  --cs-navy-950: #03142f;
+  --cs-navy-900: #05204d;
+  --cs-navy-800: #072f6b;
+  --cs-line: rgba(150, 220, 255, 0.18);
+  --cs-line-strong: rgba(170, 235, 255, 0.42);
+  --cs-text: #ecf7ff;
+  --cs-muted: #d3dde7;
+  --cs-dim: #9db9d8;
+  --cs-cyan: #36a9e1;
+  --cs-cyan-strong: #36a9e1;
+  --cs-danger: #ff8f9c;
+  --cs-amber: #ffcf7d;
+  --cs-head: var(--ff-head, "Tektur", sans-serif);
+  --cs-font: var(--ff-base, "Montserrat", sans-serif);
+  --cs-mono: var(--ff-mono, "Tektur", monospace);
+
+  position: relative;
+  isolation: isolate;
+  padding: clamp(18px, 2.4vw, 30px);
+  border: 1px solid rgba(150, 220, 255, 0.24);
+  border-radius: 8px;
+  background:
+    radial-gradient(760px 400px at 6% -10%, rgba(54, 169, 225, 0.34), transparent 60%),
+    radial-gradient(680px 420px at 102% -4%, rgba(25, 97, 172, 0.55), transparent 60%),
+    radial-gradient(620px 360px at 88% 112%, rgba(100, 194, 200, 0.2), transparent 62%),
+    linear-gradient(158deg, #072f6b 0%, #05204d 48%, #03142f 100%);
+  box-shadow:
+    0 46px 96px -46px rgba(4, 20, 47, 0.85),
+    0 18px 40px -30px rgba(4, 20, 47, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--cs-text);
+  font-family: var(--cs-font);
+  overflow: hidden;
+}
+
+/* Тонкая техническая сетка + светящаяся дуга в углу. */
+.cs::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(160, 226, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160, 226, 255, 0.09) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(90% 80% at 50% 0%, #000 8%, transparent 100%);
+}
+
+/* Зерно поверх градиента — правило брендбука для веба. */
+.cs::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--noise, none);
+  background-size: 160px 160px;
+  opacity: 0.06;
+  mix-blend-mode: soft-light;
+}
+
+.cs *,
+.cs *::before,
+.cs *::after {
+  box-sizing: border-box;
+}
+
+.cs h3,
+.cs h4,
+.cs h5 {
+  margin: 0;
+  color: var(--cs-text);
+  font-family: var(--cs-head);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.cs p {
+  margin: 0;
+}
+
+/* Сайт задаёт strong глобально — внутри тёмной панели возвращаем наследование. */
+.cs strong {
+  color: inherit;
+}
+
+.cs a {
+  color: inherit;
+}
+
+.cs a.cs-btn {
+  text-decoration: none;
+}
+
+.cs a.cs-btn--accent {
+  color: var(--brand-strong, #14508f);
+}
+
+.cs a.cs-btn--primary {
+  color: #ffffff;
+}
+
+.cs :focus-visible {
+  outline: 2px solid var(--cs-cyan);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+
+/* ──────────────────────────────── header ──────────────────────────────────── */
+
+.cs__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+
+.cs__brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cs__mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 245, 255, 0.4);
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.04)),
+    linear-gradient(150deg, #36a9e1, #1961ac);
+  color: #03203f;
+  box-shadow:
+    0 0 34px rgba(54, 169, 225, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.cs__mark svg {
+  width: 27px;
+  height: 27px;
+}
+
+.cs__brand-text {
+  min-width: 0;
+}
+
+.cs__kicker {
+  font-family: var(--cs-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--cs-cyan);
+}
+
+.cs__name {
+  margin-top: 4px !important;
+  font-size: clamp(1.25rem, 1.5vw, 1.6rem);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.cs__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+  padding: 6px 12px;
+  border: 1px solid rgba(111, 226, 255, 0.36);
+  border-radius: 4px;
+  background: rgba(54, 169, 225, 0.14);
+  font-family: var(--cs-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--cs-cyan);
+}
+
+.cs__live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cs-cyan);
+  box-shadow: 0 0 10px var(--cs-cyan);
+  animation: cs-blink 2.4s ease-in-out infinite;
+}
+
+/* Табы режимов — стеклянный сегментированный переключатель. */
+.cs__tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgba(150, 220, 255, 0.22);
+  border-radius: 4px;
+  background: rgba(3, 20, 47, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.cs-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-muted);
+  font-family: var(--cs-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+}
+
+.cs-tab:hover {
+  color: #ffffff;
+}
+
+.cs-tab.is-active {
+  background: var(--btn-grad, linear-gradient(101deg, #2f8fd2, #64c2c8));
+  color: #ffffff;
+  box-shadow:
+    0 10px 22px -12px rgba(54, 169, 225, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.cs-tab__icon {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+}
+
+.cs-tab__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.cs__body {
+  position: relative;
+  z-index: 1;
+  margin-top: 22px;
+}
+
+.cs__note {
+  position: relative;
+  z-index: 1;
+  margin-top: 20px !important;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(150, 220, 255, 0.18);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--cs-dim);
+}
+
+.cs-view[hidden] {
+  display: none;
+}
+
+.cs-icon {
+  display: inline-flex;
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.cs-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ──────────────────────────────── кнопки ─────────────────────────────────── */
+
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 11px 18px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-family: var(--cs-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.18s, background 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+
+.cs-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cs-btn--primary {
+  background: var(--btn-grad, linear-gradient(101deg, #2f8fd2, #64c2c8));
+  color: #ffffff;
+  box-shadow:
+    0 14px 28px -16px rgba(16, 116, 180, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.cs-btn--primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--btn-grad-hover, linear-gradient(101deg, #2783c5, #57b6bc));
+  box-shadow: var(--btn-grad-shadow, 0 16px 32px -16px rgba(20, 120, 190, 0.65));
+}
+
+.cs-btn--accent {
+  background: #ffffff;
+  color: var(--brand-strong, #14508f);
+  box-shadow: 0 14px 30px -18px rgba(2, 18, 44, 0.75);
+}
+
+.cs-btn--accent:hover {
+  background: #f0f8fa;
+  transform: translateY(-1px);
+}
+
+.cs-btn--ghost {
+  border-color: var(--cs-line);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--cs-text);
+}
+
+.cs-btn--ghost:hover:not(:disabled) {
+  border-color: var(--cs-line-strong);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.cs-btn--ghost-light {
+  border-color: rgba(232, 248, 255, 0.56);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.cs-btn--ghost-light:hover {
+  border-color: rgba(230, 248, 255, 0.82);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.cs-btn--sm {
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 11.5px;
+}
+
+.cs-btn__icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+.cs-btn__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Переключатель «злоумышленник в канале». */
+.cs-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 9px 8px 15px;
+  border: 1px solid rgba(150, 220, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(3, 20, 47, 0.45);
+  cursor: pointer;
+  transition: border-color 0.18s, background 0.18s;
+}
+
+.cs-switch:hover {
+  border-color: rgba(170, 235, 255, 0.34);
+}
+
+.cs-switch__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.cs-switch__text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cs-switch__text span {
+  font-size: 10.5px;
+  color: var(--cs-dim);
+}
+
+.cs-switch__control {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  flex: none;
+}
+
+.cs-switch__input {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cs-switch__track {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: rgba(157, 185, 214, 0.28);
+  transition: background 0.2s;
+}
+
+.cs-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(2, 14, 38, 0.4);
+  transition: transform 0.2s;
+}
+
+.cs-switch__input:checked + .cs-switch__track {
+  background: linear-gradient(120deg, #e05d6f, #ff8f9c);
+}
+
+.cs-switch__input:checked + .cs-switch__track .cs-switch__thumb {
+  transform: translateX(20px);
+}
+
+/* ─────────────────────────────── каналы ───────────────────────────────────── */
+
+.cs-channel__intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+
+.cs-channel__lead {
+  max-width: 60ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--cs-muted);
+}
+
+.cs-channel__controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cs-channel__buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.cs-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid rgba(150, 220, 255, 0.2);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)),
+    rgba(4, 20, 47, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: box-shadow 0.25s, border-color 0.25s;
+}
+
+.cs-lane--danger {
+  border-color: rgba(255, 143, 156, 0.3);
+}
+
+.cs-lane--safe {
+  border-color: rgba(111, 226, 255, 0.3);
+}
+
+.cs-lane.is-attacked {
+  border-color: rgba(255, 143, 156, 0.58);
+  box-shadow:
+    inset 0 0 46px rgba(255, 143, 156, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.cs-lane__head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.cs-lane__dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.cs-lane__dot--danger {
+  background: var(--cs-danger);
+  box-shadow: 0 0 12px var(--cs-danger);
+}
+
+.cs-lane__dot--safe {
+  background: var(--cs-cyan);
+  box-shadow: 0 0 12px var(--cs-cyan);
+}
+
+.cs-lane__titles {
+  min-width: 0;
+}
+
+.cs-lane__titles h4 {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.cs-lane__titles p {
+  margin-top: 2px;
+  font-family: var(--cs-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--cs-dim);
+}
+
+.cs-chip {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-family: var(--cs-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cs-chip--danger {
+  border: 1px solid rgba(255, 143, 156, 0.36);
+  background: rgba(255, 143, 156, 0.12);
+  color: #f3c9c4;
+}
+
+.cs-chip--safe {
+  border: 1px solid rgba(111, 226, 255, 0.36);
+  background: rgba(111, 226, 255, 0.1);
+  color: #64c2c8;
+}
+
+/* Схема «клиент — канал — сервер». */
+.cs-net {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 54px;
+  gap: 10px;
+  align-items: center;
+  padding-top: 34px;
+}
+
+.cs-node {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-node__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(150, 220, 255, 0.26);
+  border-radius: 13px;
+  background: rgba(3, 20, 47, 0.92);
+  color: var(--cs-cyan);
+  box-shadow: 0 10px 24px -14px rgba(2, 14, 38, 0.8);
+}
+
+.cs-node__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cs-node__label {
+  font-family: var(--cs-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+}
+
+.cs-wire {
+  position: relative;
+  height: 128px;
+}
+
+.cs-wire__line {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, rgba(157, 185, 214, 0.3), rgba(255, 143, 156, 0.55));
+}
+
+.cs-wire--secure .cs-wire__line {
+  background: linear-gradient(90deg, rgba(111, 226, 255, 0.85), rgba(54, 169, 225, 0.5));
+  box-shadow: 0 0 20px rgba(54, 169, 225, 0.45);
+}
+
+.cs-tunnel {
+  position: absolute;
+  top: calc(50% - 25px);
+  left: -5px;
+  right: -5px;
+  height: 50px;
+  border: 1px dashed rgba(111, 226, 255, 0.5);
+  border-radius: 8px;
+  background: rgba(54, 169, 225, 0.07);
+  box-shadow: inset 0 0 22px rgba(54, 169, 225, 0.12);
+}
+
+.cs-tunnel__label {
+  position: absolute;
+  top: calc(50% + 32px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--cs-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #64c2c8;
+  opacity: 0.9;
+}
+
+.cs-attacker {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px dashed rgba(255, 143, 156, 0.5);
+  border-radius: 9px;
+  background: rgba(3, 20, 47, 0.97);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+
+.cs-attacker--safe {
+  border-color: rgba(111, 226, 255, 0.4);
+}
+
+.cs-attacker.is-off {
+  opacity: 0.38;
+}
+
+.cs-attacker__badge {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--cs-danger);
+  color: #26070c;
+  font-family: var(--cs-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.cs-attacker--safe .cs-attacker__badge {
+  background: var(--cs-cyan);
+  color: #03202c;
+}
+
+.cs-attacker__icon {
+  display: inline-flex;
+  width: 12px;
+  height: 12px;
+  color: var(--cs-danger);
+}
+
+.cs-attacker--safe .cs-attacker__icon {
+  color: var(--cs-cyan);
+}
+
+.cs-attacker__text {
+  font-family: var(--cs-mono);
+  font-size: 9.5px;
+  color: #f3c9c4;
+}
+
+.cs-attacker::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 24px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 143, 156, 0.6) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.cs-attacker--safe::after {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(111, 226, 255, 0.5) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.cs-attacker--safe .cs-attacker__text {
+  color: #64c2c8;
+}
+
+.cs-packets {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.cs-packet {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: -14px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 143, 156, 0.46);
+  border-radius: 8px;
+  background: #200f1c;
+  color: #ffdde2;
+  font-family: var(--cs-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
+  will-change: transform;
+}
+
+.cs-packet__tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 143, 156, 0.18);
+  color: #f3c9c4;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+
+.cs-packet.is-secure {
+  border-color: rgba(111, 226, 255, 0.55);
+  background: #06202e;
+  color: #d9f7ff;
+}
+
+.cs-packet.is-secure .cs-packet__tag {
+  background: rgba(111, 226, 255, 0.18);
+  color: #64c2c8;
+}
+
+.cs-packet.is-captured {
+  border-color: var(--cs-danger);
+  box-shadow: 0 0 26px rgba(255, 143, 156, 0.5);
+  animation: cs-pulse 0.65s ease;
+}
+
+/* Что увидел атакующий. */
+.cs-capture {
+  min-height: 104px;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(150, 220, 255, 0.18);
+}
+
+.cs-capture__empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cs-dim);
+}
+
+.cs-capture__empty-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.cs-capture__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cs-capture__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cs-capture__icon {
+  width: 14px;
+  height: 14px;
+  color: var(--cs-danger);
+}
+
+.cs-capture__body--safe .cs-capture__icon {
+  color: var(--cs-cyan);
+}
+
+.cs-capture__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f3c9c4;
+}
+
+.cs-capture__body--safe .cs-capture__title {
+  color: #64c2c8;
+}
+
+.cs-capture__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cs-capture__lines code {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(255, 143, 156, 0.1);
+  color: #ffdde2;
+  font-family: var(--cs-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cs-capture__body--safe .cs-capture__lines code {
+  background: rgba(111, 226, 255, 0.09);
+  color: #cdf6ff;
+}
+
+.cs-capture__note {
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--cs-dim);
+}
+
+.cs-lane__status {
+  min-height: 30px;
+}
+
+.cs-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.cs-verdict--danger {
+  border-color: rgba(255, 143, 156, 0.36);
+  background: rgba(255, 143, 156, 0.1);
+  color: #f3c9c4;
+}
+
+.cs-verdict--safe {
+  border-color: rgba(111, 226, 255, 0.36);
+  background: rgba(111, 226, 255, 0.08);
+  color: #64c2c8;
+}
+
+.cs-verdict--warn {
+  border-color: rgba(255, 207, 125, 0.4);
+  background: rgba(255, 207, 125, 0.09);
+  color: var(--cs-amber);
+}
+
+.cs-verdict__icon {
+  width: 13px;
+  height: 13px;
+}
+
+.cs-channel__hint {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 13px 15px;
+  border: 1px solid rgba(111, 226, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(111, 226, 255, 0.06);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--cs-muted);
+}
+
+.cs-hint__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--cs-cyan);
+}
+
+/* ───────────────────────────────── CTF ────────────────────────────────────── */
+
+.cs-ctf {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cs-ctf__top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+
+.cs-kicker {
+  font-family: var(--cs-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cs-cyan);
+}
+
+.cs-step {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cs-muted);
+}
+
+.cs-ctf__hud {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cs-timer,
+.cs-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid rgba(150, 220, 255, 0.24);
+  border-radius: 4px;
+  background: rgba(3, 20, 47, 0.55);
+  font-family: var(--cs-mono);
+  font-size: 13.5px;
+  line-height: 1;
+  color: var(--cs-text);
+}
+
+.cs-timer__icon {
+  width: 15px;
+  height: 15px;
+  color: var(--cs-cyan);
+}
+
+.cs-timer.is-low {
+  border-color: rgba(255, 143, 156, 0.6);
+  background: rgba(255, 143, 156, 0.12);
+  color: #f3c9c4;
+  animation: cs-blink 1s ease-in-out infinite;
+}
+
+.cs-timer.is-low .cs-timer__icon {
+  color: #f3c9c4;
+}
+
+.cs-score__label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+}
+
+.cs-score__value {
+  font-size: 15px;
+  color: var(--cs-cyan);
+}
+
+.cs-progress {
+  display: flex;
+  gap: 6px;
+}
+
+.cs-progress__seg {
+  flex: 1;
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(157, 185, 214, 0.2);
+  transition: background 0.25s;
+}
+
+.cs-progress__seg.is-active {
+  background: rgba(111, 226, 255, 0.6);
+}
+
+.cs-progress__seg.is-done {
+  background: linear-gradient(90deg, #36a9e1, #36a9e1);
+}
+
+.cs-progress__seg.is-failed {
+  background: var(--cs-danger);
+}
+
+.cs-card {
+  padding: 20px;
+  border: 1px solid rgba(150, 220, 255, 0.2);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)),
+    rgba(3, 20, 47, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.cs-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.cs-card__cat {
+  font-family: var(--cs-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cs-cyan);
+}
+
+.cs-card__title {
+  margin-top: 6px !important;
+  font-size: clamp(1.15rem, 1.5vw, 1.4rem);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.cs-card__num {
+  font-family: var(--cs-mono);
+  font-size: 12px;
+  color: var(--cs-dim);
+}
+
+.cs-card__brief {
+  max-width: 78ch;
+  margin: 8px 0 15px !important;
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--cs-muted);
+}
+
+.cs-card__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.cs-hint {
+  flex: 1 1 100%;
+  margin: 0 !important;
+  padding: 11px 13px;
+  border-left: 3px solid rgba(255, 207, 125, 0.7);
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 207, 125, 0.09);
+  color: #ffe3b5;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* Таблица правил МЭ. */
+.cs-rules {
+  border: 1px solid rgba(150, 220, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(2, 12, 28, 0.6);
+  overflow: hidden;
+}
+
+.cs-rules__scroll {
+  overflow-x: auto;
+}
+
+.cs-rules__head,
+.cs-rules__row {
+  display: grid;
+  grid-template-columns: 34px 88px 132px 132px 62px minmax(160px, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-width: 700px;
+}
+
+.cs-rules__head {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(150, 220, 255, 0.2);
+  background: rgba(111, 226, 255, 0.05);
+  font-family: var(--cs-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+}
+
+.cs-rules__row {
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-bottom: 1px solid rgba(150, 220, 255, 0.09);
+  background: transparent;
+  color: var(--cs-text);
+  font-family: var(--cs-mono);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cs-rules__row:last-child {
+  border-bottom: 0;
+}
+
+.cs-rules__row:hover:not(:disabled) {
+  background: rgba(111, 226, 255, 0.09);
+}
+
+.cs-rules__row:disabled {
+  cursor: default;
+}
+
+.cs-rules__row.is-correct {
+  background: rgba(111, 226, 255, 0.16);
+  box-shadow: inset 3px 0 0 var(--cs-cyan);
+}
+
+.cs-rules__row.is-wrong {
+  background: rgba(255, 143, 156, 0.15);
+  box-shadow: inset 3px 0 0 var(--cs-danger);
+}
+
+.cs-rules__row.is-dim {
+  opacity: 0.45;
+}
+
+/* Лог SSH. */
+.cs-log {
+  border: 1px solid rgba(150, 220, 255, 0.2);
+  border-radius: 8px;
+  background: #020b18;
+  overflow: hidden;
+}
+
+.cs-log__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(150, 220, 255, 0.14);
+}
+
+.cs-log__dots {
+  display: flex;
+  gap: 5px;
+}
+
+.cs-log__dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1d3a5c;
+}
+
+.cs-log__dots i:first-child {
+  background: #ff8f9c;
+}
+
+.cs-log__dots i:nth-child(2) {
+  background: #ffcf7d;
+}
+
+.cs-log__dots i:last-child {
+  background: #36a9e1;
+}
+
+.cs-log__file {
+  font-family: var(--cs-mono);
+  font-size: 10px;
+  color: var(--cs-dim);
+}
+
+.cs-log__badge {
+  margin-left: auto;
+  font-family: var(--cs-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cs-cyan);
+}
+
+.cs-log__lines {
+  display: flex;
+  flex-direction: column;
+  max-height: 270px;
+  padding: 5px 0;
+  overflow-y: auto;
+}
+
+.cs-log__line {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  color: #c3d8ec;
+  font-family: var(--cs-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.cs-log__line:hover:not(:disabled) {
+  background: rgba(111, 226, 255, 0.08);
+  border-left-color: rgba(111, 226, 255, 0.55);
+}
+
+.cs-log__line:disabled {
+  cursor: default;
+}
+
+.cs-log__ts {
+  color: var(--cs-dim);
+}
+
+.cs-log__text {
+  overflow-wrap: anywhere;
+}
+
+.cs-log__line.is-correct {
+  border-left-color: var(--cs-cyan);
+  background: rgba(111, 226, 255, 0.13);
+  color: #e9fdff;
+}
+
+.cs-log__line.is-wrong {
+  border-left-color: var(--cs-danger);
+  background: rgba(255, 143, 156, 0.13);
+  color: #ffdde2;
+}
+
+.cs-log__line.is-dim {
+  opacity: 0.45;
+}
+
+/* Варианты ответа. */
+.cs-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cs-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px;
+  border: 1px solid rgba(150, 220, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(3, 20, 47, 0.42);
+  color: var(--cs-text);
+  font-family: var(--cs-font);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.cs-choice:hover:not(:disabled) {
+  border-color: var(--cs-line-strong);
+  background: rgba(111, 226, 255, 0.08);
+}
+
+.cs-choice:disabled {
+  cursor: default;
+}
+
+.cs-choice__radio {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  border: 1.5px solid var(--cs-dim);
+  border-radius: 50%;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.cs-choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cs-choice__text strong {
+  font-weight: 600;
+}
+
+.cs-choice__note {
+  font-size: 11.5px;
+  color: var(--cs-dim);
+}
+
+.cs-choice.is-correct {
+  border-color: rgba(111, 226, 255, 0.6);
+  background: rgba(111, 226, 255, 0.11);
+}
+
+.cs-choice.is-correct .cs-choice__radio {
+  border-color: var(--cs-cyan);
+  background: var(--cs-cyan);
+  box-shadow: inset 0 0 0 3px #103f74;
+}
+
+.cs-choice.is-wrong {
+  border-color: rgba(255, 143, 156, 0.56);
+  background: rgba(255, 143, 156, 0.1);
+}
+
+.cs-choice.is-wrong .cs-choice__radio {
+  border-color: var(--cs-danger);
+  background: var(--cs-danger);
+  box-shadow: inset 0 0 0 3px #103f74;
+}
+
+.cs-choice.is-dim {
+  opacity: 0.45;
+}
+
+/* Разбор ответа. */
+.cs-feedback-host:empty {
+  display: none;
+}
+
+.cs-feedback {
+  padding: 16px 18px;
+  border: 1px solid rgba(150, 220, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(3, 20, 47, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.cs-feedback.is-ok {
+  border-color: rgba(111, 226, 255, 0.38);
+  background: rgba(111, 226, 255, 0.07);
+}
+
+.cs-feedback.is-bad {
+  border-color: rgba(255, 143, 156, 0.36);
+  background: rgba(255, 143, 156, 0.07);
+}
+
+.cs-feedback__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-family: var(--cs-head);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cs-feedback__icon {
+  width: 17px;
+  height: 17px;
+}
+
+.cs-feedback.is-ok .cs-feedback__icon {
+  color: var(--cs-cyan);
+}
+
+.cs-feedback.is-bad .cs-feedback__icon {
+  color: var(--cs-danger);
+}
+
+.cs-feedback__text {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #d8e9fa;
+}
+
+.cs-feedback__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.cs-feedback__points {
+  font-family: var(--cs-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cs-cyan);
+}
+
+/* ────────────────────────────── результат ─────────────────────────────────── */
+
+.cs-result {
+  padding: clamp(20px, 2.6vw, 30px);
+  border: 1px solid rgba(150, 220, 255, 0.24);
+  border-radius: 8px;
+  background:
+    radial-gradient(620px 260px at 0% 0%, rgba(54, 169, 225, 0.2), transparent 70%),
+    radial-gradient(520px 240px at 100% 100%, rgba(100, 194, 200, 0.12), transparent 70%),
+    rgba(3, 20, 47, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.cs-result__score {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 8px 0 4px;
+  font-family: var(--cs-mono);
+}
+
+.cs-result__score strong {
+  font-size: clamp(48px, 6vw, 68px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--cs-cyan);
+  text-shadow: 0 0 34px rgba(111, 226, 255, 0.4);
+}
+
+.cs-result__score span {
+  font-size: 15px;
+  color: var(--cs-dim);
+}
+
+.cs-result__level {
+  margin-top: 8px !important;
+  font-family: var(--cs-head);
+  font-size: clamp(1.35rem, 2vw, 1.7rem);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.cs-result__note {
+  max-width: 70ch;
+  margin-top: 7px !important;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--cs-muted);
+}
+
+.cs-skills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-skill__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  font-size: 12px;
+  color: var(--cs-muted);
+}
+
+.cs-skill__bar {
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(157, 185, 214, 0.2);
+  overflow: hidden;
+}
+
+.cs-skill__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #36a9e1, #36a9e1);
+  box-shadow: 0 0 12px rgba(111, 226, 255, 0.45);
+  transition: width 0.5s ease;
+}
+
+.cs-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-review__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--cs-muted);
+}
+
+.cs-review__mark {
+  width: 13px;
+  height: 13px;
+}
+
+.cs-review__item.is-ok .cs-review__mark {
+  color: var(--cs-cyan);
+}
+
+.cs-review__item.is-bad .cs-review__mark {
+  color: var(--cs-danger);
+}
+
+.cs-review__score {
+  font-family: var(--cs-mono);
+  font-size: 11px;
+  color: var(--cs-dim);
+}
+
+.cs-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 18px;
+  border: 1px solid rgba(111, 226, 255, 0.28);
+  border-radius: 8px;
+  background:
+    radial-gradient(320px 180px at 100% 0%, rgba(54, 169, 225, 0.22), transparent 70%),
+    rgba(54, 169, 225, 0.08);
+}
+
+.cs-cta__eyebrow {
+  font-family: var(--cs-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cs-cyan);
+}
+
+.cs-cta__title {
+  margin-top: 5px !important;
+  font-family: var(--cs-head);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cs-cta__text {
+  max-width: 56ch;
+  margin-top: 5px !important;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--cs-muted);
+}
+
+.cs-cta__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cs-result__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.cs-result__hint {
+  font-family: var(--cs-mono);
+  font-size: 10.5px;
+  color: var(--cs-dim);
+}
+
+/* ──────────────────────────── карточки курсов ─────────────────────────────── */
+
+.cs-courses-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  flex-wrap: wrap;
+  margin: 34px 0 0;
+}
+
+.cs-courses-head__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--ff-head);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--brand-strong);
+}
+
+.cs-courses-head__title::before {
+  content: "";
+  width: 6px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--btn-grad);
+}
+
+.cs-courses-head__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border: 1px solid var(--brand-line, #b9cfe6);
+  border-radius: 4px;
+  background: var(--surface, #fff);
+  color: var(--brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s, background 0.18s, transform 0.18s;
+}
+
+.cs-courses-head__link:hover {
+  border-color: var(--cyan-400);
+  background: #f4fbff;
+  color: var(--brand-strong);
+  transform: translateY(-1px);
+}
+
+.cs-courses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.cs-course {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px;
+  border: 1px solid var(--line-soft, #e3eef9);
+  border-radius: 8px;
+  background:
+    radial-gradient(320px 200px at 100% 0%, rgba(54, 169, 225, 0.08), transparent 68%),
+    var(--surface, #fff);
+  box-shadow: 0 24px 54px -44px rgba(8, 44, 100, 0.5);
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.cs-course::after {
+  content: "";
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(54, 169, 225, 0.16);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.cs-course:hover {
+  transform: translateY(-3px);
+  border-color: var(--brand-line, #b9cfe6);
+  box-shadow: var(--shadow-card-hover, 0 24px 48px -24px rgba(10, 58, 128, 0.32));
+}
+
+.cs-course__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cs-course__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 0;
+  padding: 5px 11px;
+  border: 1px solid var(--cyan-200, #9fdfe6);
+  border-radius: 4px;
+  background: var(--cyan-50, #effafc);
+  color: var(--cyan-700, #007c99);
+  font-family: var(--ff-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.cs-course__num {
+  font-family: var(--ff-head);
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--brand-line, #b9cfe6);
+}
+
+.cs-course__title {
+  margin: 2px 0 0;
+  font-family: var(--ff-head);
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: 0;
+  color: var(--text-strong, #08213f);
+}
+
+.cs-course__text {
+  flex: 1;
+  margin: 0;
+  max-width: 52ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-muted, #52708f);
+}
+
+.cs-course__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.cs-course__meta {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border: 1px solid var(--line-soft, #e3eef9);
+  border-radius: 4px;
+  background: var(--surface-2, #eef5fc);
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  color: var(--text-muted, #52708f);
+}
+
+.cs-course__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--brand-line, #b9cfe6);
+  border-radius: 4px;
+  background: var(--surface, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--brand-strong, #14508f);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.18s, background 0.18s;
+}
+
+.cs-course__link:hover {
+  border-color: var(--cyan-400);
+  background: #f4fbff;
+  color: var(--brand-strong, #14508f);
+  text-decoration: none;
+}
+
+/* ──────────────────────────────── движение ───────────────────────────────── */
+
+@keyframes cs-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes cs-pulse {
+  50% {
+    box-shadow: 0 0 0 8px rgba(255, 143, 156, 0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs *,
+  .cs *::before,
+  .cs *::after,
+  .cs-section *,
+  .cs-section *::before,
+  .cs-section *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ─────────────────────────────── адаптивность ────────────────────────────── */
+
+@media (max-width: 1080px) {
+  .cs-channel__intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cs-channel__controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 980px) {
+  .cs-compare {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-skills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .cs {
+    padding: 16px;
+    border-radius: 8px;
+  }
+
+  .cs__top {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cs__tabs {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .cs-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 10px;
+    font-size: 12px;
+  }
+
+  .cs-channel__controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .cs-channel__buttons {
+    width: 100%;
+  }
+
+  .cs-channel__buttons .cs-btn {
+    flex: 1;
+  }
+
+  .cs-choices {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-cta {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cs-courses {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-courses-head {
+    margin-top: 28px;
+  }
+}
+
+@media (max-width: 620px) {
+  /* Таблица правил: убираем колонку комментария, строки остаются читаемыми. */
+  .cs-rules__head,
+  .cs-rules__row {
+    grid-template-columns: 24px 62px minmax(0, 1fr) minmax(0, 1fr) 42px;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .cs-rules__head {
+    font-size: 8px;
+    letter-spacing: 0.03em;
+  }
+
+  .cs-rules__row {
+    font-size: 11px;
+  }
+
+  .cs-rules__head span:last-child,
+  .cs-rules__row span:last-child {
+    display: none;
+  }
+
+  .cs-skills {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-tunnel__label {
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  .cs {
+    padding: 13px;
+    border-radius: 8px;
+  }
+
+  .cs__mark {
+    width: 46px;
+    height: 46px;
+    border-radius: 8px;
+  }
+
+  .cs__mark svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .cs__live {
+    display: none;
+  }
+
+  .cs__name {
+    font-size: 1.15rem;
+  }
+
+  .cs-tab {
+    gap: 6px;
+    padding: 9px 8px;
+    font-size: 11px;
+  }
+
+  .cs-tab__icon {
+    width: 13px;
+    height: 13px;
+  }
+
+  .cs-net {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 6px;
+    padding-top: 30px;
+  }
+
+  .cs-wire {
+    height: 108px;
+  }
+
+  .cs-capture {
+    min-height: 84px;
+    padding-top: 12px;
+  }
+
+  .cs-lane {
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .cs-node__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .cs-node__icon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .cs-node__label {
+    font-size: 8px;
+  }
+
+  .cs-packet {
+    padding: 5px 7px;
+    font-size: 9.5px;
+  }
+
+  .cs-packet__tag {
+    display: none;
+  }
+
+  .cs-attacker {
+    padding: 4px 7px;
+  }
+
+  .cs-attacker__text {
+    display: none;
+  }
+
+  .cs-card {
+    padding: 14px;
+  }
+
+  .cs-log__line {
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 7px;
+    font-size: 10.5px;
+    padding: 7px 9px;
+  }
+
+  .cs-rules__head,
+  .cs-rules__row {
+    grid-template-columns: 18px 52px minmax(0, 1fr) minmax(0, 1fr) 38px;
+    gap: 5px;
+    font-size: 10.5px;
+  }
+
+  .cs-rules__head {
+    font-size: 7.5px;
+  }
+
+  .cs-result__score strong {
+    font-size: 44px;
+  }
+
+  .cs-cta__actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cs-cta__actions .cs-btn {
+    width: 100%;
+    flex: none;
+  }
+
+  .cs-course {
+    padding: 18px 18px 20px;
+  }
+
+  .cs-course__title {
+    font-size: 1.03rem;
+  }
+
+  .cs-courses-head__title {
+    font-size: 1.05rem;
+  }
+}

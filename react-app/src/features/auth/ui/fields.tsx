@@ -1,12 +1,12 @@
 /**
  * Общие поля и куски auth-форм: текстовое поле, пароль с переключателем
  * видимости, индикатор надёжности, select, чекбокс, алерт формы и панель
- * успеха. Правила и сообщения повторяют build/auth-module/assets/js/auth.js,
- * разметка — оригинальные login.html / register.html / recover.html.
+ * успеха. Единые правила валидации и сообщения для всех auth-экранов проекта.
  */
 
 import { useState } from "react";
 import { Icon } from "@/shared/ui/icons";
+import { useT } from "@/shared/i18n";
 
 /* ------------------------------------------------------------- правила */
 
@@ -19,6 +19,8 @@ export const MESSAGES = {
   name: "Только буквы, пробел или дефис — не меньше 2 символов.",
   email: "Проверьте адрес: например, name@university.ru",
   phone: "Телефон в формате +7 (900) 000-00-00.",
+  phoneRequired: "Для звонка нужен номер телефона.",
+  code: "Введите код из 6 цифр.",
   org: "Укажите вуз или организацию — не меньше 2 символов.",
   select: "Выберите вариант из списка.",
   password: "Минимум 8 символов, хотя бы одна буква и одна цифра.",
@@ -28,8 +30,8 @@ export const MESSAGES = {
 
 /**
  * Текст ошибки для поля. Пустая строка — поле валидно.
- * rule: "required" | "name" | "email" | "phone" | "org" | "select" |
- *       "password" | "confirm" | "agree".
+ * rule: "required" | "name" | "email" | "phone" | "phoneRequired" | "code" |
+ *       "org" | "select" | "password" | "confirm" | "agree".
  */
 export function fieldError(rule: string, value: any, options: any = {}) {
   const { required = false, checked = false, password = "" } = options;
@@ -42,6 +44,8 @@ export function fieldError(rule: string, value: any, options: any = {}) {
 
   if (!text) {
     if (rule === "phone") return "";
+    if (rule === "phoneRequired") return MESSAGES.phoneRequired;
+    if (rule === "code") return MESSAGES.code;
     if (rule === "select") return MESSAGES.select;
     return required ? MESSAGES.required : "";
   }
@@ -53,6 +57,8 @@ export function fieldError(rule: string, value: any, options: any = {}) {
       return EMAIL_RE.test(text) ? "" : MESSAGES.email;
     case "phone":
       return PHONE_RE.test(text) ? "" : MESSAGES.phone;
+    case "code":
+      return /^\d{6}$/.test(text) ? "" : MESSAGES.code;
     case "org":
       return text.length >= 2 ? "" : MESSAGES.org;
     case "password":
@@ -94,6 +100,7 @@ export function TextField({
   inputMode,
   hint,
 }: any) {
+  const t = useT();
   const describedBy = [hint ? `${id}-hint` : "", `${id}-error`]
     .filter(Boolean)
     .join(" ");
@@ -101,7 +108,7 @@ export function TextField({
   return (
     <div className={"field" + (error ? " is-invalid" : "")}>
       <label className="field__label" htmlFor={id}>
-        {label} {required ? <span className="field__req" aria-hidden="true">*</span> : null}
+        {t(label)} {required ? <span className="field__req" aria-hidden="true">*</span> : null}
       </label>
       <div className="field__control">
         <input
@@ -111,7 +118,7 @@ export function TextField({
           type={type}
           autoComplete={autoComplete}
           inputMode={inputMode}
-          placeholder={placeholder}
+          placeholder={placeholder ? t(placeholder) : placeholder}
           required={required}
           value={value}
           onChange={onChange}
@@ -122,11 +129,11 @@ export function TextField({
       </div>
       {hint ? (
         <p className="field__hint" id={`${id}-hint`}>
-          {hint}
+          {t(hint)}
         </p>
       ) : null}
       <p className="field__error" id={`${id}-error`} hidden={!error}>
-        {error || ""}
+        {error ? t(error) : ""}
       </p>
     </div>
   );
@@ -145,6 +152,7 @@ export function PasswordField({
   strength = false,
   hint,
 }: any) {
+  const t = useT();
   const [revealed, setRevealed] = useState(false);
   const describedBy = [strength || hint ? `${id}-hint` : "", `${id}-error`]
     .filter(Boolean)
@@ -153,7 +161,7 @@ export function PasswordField({
   return (
     <div className={"field field--password" + (error ? " is-invalid" : "")}>
       <label className="field__label" htmlFor={id}>
-        {label} {required ? <span className="field__req" aria-hidden="true">*</span> : null}
+        {t(label)} {required ? <span className="field__req" aria-hidden="true">*</span> : null}
       </label>
       <div className="field__control">
         <input
@@ -174,7 +182,7 @@ export function PasswordField({
           type="button"
           aria-controls={id}
           aria-pressed={revealed}
-          aria-label={revealed ? "Скрыть пароль" : "Показать пароль"}
+          aria-label={revealed ? t("Скрыть пароль") : t("Показать пароль")}
           onClick={() => setRevealed((current) => !current)}
         >
           <Icon name="eye" className="icon-eye" />
@@ -185,11 +193,11 @@ export function PasswordField({
         <StrengthMeter value={value} id={`${id}-hint`} />
       ) : hint ? (
         <p className="field__hint" id={`${id}-hint`}>
-          {hint}
+          {t(hint)}
         </p>
       ) : null}
       <p className="field__error" id={`${id}-error`} hidden={!error}>
-        {error || ""}
+        {error ? t(error) : ""}
       </p>
     </div>
   );
@@ -215,6 +223,7 @@ export function passwordScore(value) {
 }
 
 export function StrengthMeter({ value, id }: any) {
+  const t = useT();
   const score = passwordScore(value);
   return (
     <div className="strength" data-score={score}>
@@ -225,7 +234,7 @@ export function StrengthMeter({ value, id }: any) {
         <span className="strength__bar" />
       </div>
       <p className="strength__text" id={id}>
-        {STRENGTH_LABELS[score] || STRENGTH_LABELS[0]}
+        {t(STRENGTH_LABELS[score] || STRENGTH_LABELS[0])}
       </p>
     </div>
   );
@@ -243,10 +252,11 @@ export function SelectField({
   placeholder = "Выберите вариант",
   options = [],
 }: any) {
+  const t = useT();
   return (
     <div className={"field" + (error ? " is-invalid" : "")}>
       <label className="field__label" htmlFor={id}>
-        {label} {required ? <span className="field__req" aria-hidden="true">*</span> : null}
+        {t(label)} {required ? <span className="field__req" aria-hidden="true">*</span> : null}
       </label>
       <div className="field__control">
         <select
@@ -260,16 +270,16 @@ export function SelectField({
           aria-invalid={error ? "true" : "false"}
           aria-describedby={`${id}-error`}
         >
-          <option value="">{placeholder}</option>
+          <option value="">{t(placeholder)}</option>
           {options.map((option) => (
             <option key={option.value} value={option.value}>
-              {option.label}
+              {t(option.label)}
             </option>
           ))}
         </select>
       </div>
       <p className="field__error" id={`${id}-error`} hidden={!error}>
-        {error || ""}
+        {error ? t(error) : ""}
       </p>
     </div>
   );
@@ -284,6 +294,7 @@ export function CheckField({
   required = false,
   children,
 }: any) {
+  const t = useT();
   return (
     <div className={"field field--check" + (error ? " is-invalid" : "")}>
       <label className="check">
@@ -300,7 +311,7 @@ export function CheckField({
         <span className="check__text">{children}</span>
       </label>
       <p className="field__error" id={`${id}-error`} hidden={!error}>
-        {error || ""}
+        {error ? t(error) : ""}
       </p>
     </div>
   );
@@ -308,10 +319,11 @@ export function CheckField({
 
 /** Блок внимания над полями. Сообщение меняется, блок не размонтируется. */
 export function FormAlert({ message }: any) {
+  const t = useT();
   return (
     <div className="form__alert" role="alert" hidden={!message}>
       <Icon name="info" strokeWidth={1.8} />
-      <span>{message || "Проверьте поля, отмеченные красным."}</span>
+      <span>{t(message || "Проверьте поля, отмеченные красным.")}</span>
     </div>
   );
 }
@@ -327,27 +339,20 @@ export function AuthSuccess({
   note,
   children,
 }: any) {
+  const t = useT();
   return (
     <div className="auth-success" hidden={!visible}>
       <span className="auth-success__icon" aria-hidden="true">
         <Icon name={icon} strokeWidth={iconStroke} />
       </span>
       <h2 className="auth-success__title" tabIndex={-1} ref={titleRef}>
-        {title}
+        {t(title)}
       </h2>
-      <p className="auth-success__text">{children}</p>
+      <p className="auth-success__text">
+        {typeof children === "string" ? t(children) : children}
+      </p>
       <div className="auth-success__actions">{actions}</div>
-      <p className="auth-success__note">{note}</p>
+      <p className="auth-success__note">{typeof note === "string" ? t(note) : note}</p>
     </div>
-  );
-}
-
-/** Сноска о демонстрационном прототипе внизу карточки. */
-export function DemoNote({ children }: any) {
-  return (
-    <p className="auth__demo">
-      <Icon name="info" strokeWidth={1.8} />
-      <span>{children}</span>
-    </p>
   );
 }

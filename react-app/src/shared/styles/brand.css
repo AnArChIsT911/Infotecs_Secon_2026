@@ -1,74 +1,48 @@
-/* Словесный логотип «Академия» + «инфотекс» (как в присланном референсе). */
+/* Фирменный логотип: знак «А» + официальный словесный знак «инфотекс Академия». */
 
 .brand-wordmark {
-  --brand-wordmark-cut: #7beaff;
-  position: relative;
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  padding-top: 0.7rem;
-  color: #ffffff;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
   line-height: 1;
 }
 
-.brand-wordmark__main {
-  display: inline-flex;
-  align-items: baseline;
-  font-size: clamp(1.8rem, 1.35rem + 0.85vw, 2.35rem);
-  font-weight: 800;
-  line-height: 0.84;
-  letter-spacing: -0.055em;
-  white-space: nowrap;
-}
-
-.brand-wordmark__a {
+.brand-wordmark__mark {
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
-  width: 1em;
-  height: 1.1em;
-  margin-right: 0.03em;
-  color: inherit;
 }
 
-.brand-wordmark__academy {
-  color: #ffffff;
+.brand-wordmark__logo {
+  display: block;
+  width: auto;
+  height: 31px;
+  flex: 0 0 auto;
 }
 
-.brand-wordmark__infotecs {
-  position: absolute;
-  top: 0;
-  right: 0.08em;
-  color: #7beaff;
-  font-size: clamp(0.72rem, 0.66rem + 0.16vw, 0.84rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.07em;
-  text-transform: lowercase;
+/* Светлые поверхности: официальный цветной логотип. */
+.brand-wordmark--color .brand-wordmark__logo {
+  height: 35px;
 }
 
-.site-footer .brand-wordmark__a {
-  color: #ffffff;
+/* Крупнее в футере и на экранах входа. */
+.site-footer .brand-wordmark__mark {
+  width: 42px;
+  height: 42px;
 }
 
-.site-footer .brand-wordmark__infotecs {
-  color: #8ff3ff;
-}
-
-.site-footer .brand-wordmark__academy {
-  color: #ffffff;
+.site-footer .brand-wordmark__logo {
+  height: 36px;
 }
 
 @media (max-width: 720px) {
-  .brand-wordmark {
-    padding-top: 0.55rem;
+  .brand-wordmark__mark {
+    width: 32px;
+    height: 32px;
   }
 
-  .brand-wordmark__main {
-    font-size: 1.7rem;
-  }
-
-  .brand-wordmark__infotecs {
-    font-size: 0.58rem;
+  .brand-wordmark__logo {
+    height: 25px;
   }
 }
-
-

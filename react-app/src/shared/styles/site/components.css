@@ -139,6 +139,18 @@
   scale: 1 1;
 }
 
+/* Шесть пунктов меню: на 1081–1240 px подписи не переносятся на вторую строку. */
+@media (min-width: 1081px) and (max-width: 1240px) {
+  .nav__list {
+    gap: 0.75rem;
+  }
+
+  .nav__link {
+    padding-inline: 0.25rem;
+    white-space: nowrap;
+  }
+}
+
 /* Burger */
 .burger {
   position: relative;

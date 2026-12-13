@@ -1,7 +1,15 @@
 import { Link } from "react-router-dom";
 import { Icon } from "@/shared/ui/icons";
 import { SmartLink, isExternalHref } from "@/shared/lib/links";
-import { categoryLabel, visibleItems } from "@/entities/content/model/content";
+import { PageArt } from "@/widgets/hero/ReferenceVisuals";
+import { useLocale, useT } from "@/shared/i18n";
+import {
+  categoryLabel,
+  getGroup,
+  pageBlocks,
+  useContent,
+  visibleItems,
+} from "@/entities/content/model/content";
 
 export function pad(index) {
   return String(index + 1).padStart(2, "0");
@@ -82,9 +90,10 @@ export function Section({
 }
 
 export function Breadcrumbs({ current }: any) {
+  const t = useT();
   return (
-    <nav className="breadcrumbs" aria-label="Хлебные крошки">
-      <Link to="/">Главная</Link>{" "}
+    <nav className="breadcrumbs" aria-label={t("Хлебные крошки")}>
+      <Link to="/">{t("Главная")}</Link>{" "}
       <span className="breadcrumbs__sep" aria-hidden="true">
         /
       </span>{" "}
@@ -109,7 +118,7 @@ export function PageHero({
 }: any) {
   return (
     <section className={`page-hero page-hero--${variant}`}>
-      <div className="container">
+      <div className="container page-hero__container">
         {breadcrumb ? <Breadcrumbs current={breadcrumb} /> : null}
         <div className={"page-hero__inner" + (solo ? " page-hero__inner--solo" : "")}>
           <div className="page-hero__content">
@@ -120,15 +129,10 @@ export function PageHero({
             {lead ? <p className="page-hero__lead">{lead}</p> : null}
             {actions ? <div className="page-hero__actions">{actions}</div> : null}
           </div>
-          {aside ? (
-            <div className="page-hero__aside">{aside}</div>
-          ) : (
-            <div className="page-hero__art" aria-hidden="true">
-              <span className="page-hero__art-icon">
-                <Icon name={artIcon} />
-              </span>
-            </div>
-          )}
+          <div className="page-hero__art">
+            <PageArt variant={variant} art={artIcon} />
+          </div>
+          {aside ? <div className="page-hero__aside">{aside}</div> : null}
         </div>
         {features && features.length ? (
           <ul className="page-hero__features">
@@ -154,6 +158,7 @@ export function LinkArrow({ href, children, light, icon = "arrow", className = "
 }
 
 export function FormatCard({ item, index, href }: any) {
+  const t = useT();
   const chipClass = item.chipVariant === "accent" ? "chip chip--accent" : "chip chip--brand";
   const artIcon = ["graduation", "doc", "rocket"][index % 3];
   return (
@@ -170,21 +175,21 @@ export function FormatCard({ item, index, href }: any) {
           <Icon name={artIcon} />
         </span>
         <span className="card__num">{pad(index)}</span>
-        <span className={chipClass}>{item.chip}</span>
+        <span className={chipClass}>{t(item.chip)}</span>
       </div>
-      <h3 className="card__title format-card__title">{item.title}</h3>
-      <p className="format-card__text">{item.text}</p>
+      <h3 className="card__title format-card__title">{t(item.title)}</h3>
+      <p className="format-card__text">{t(item.text)}</p>
       {item.bullets && item.bullets.length ? (
         <ul className="format-card__list">
           {item.bullets.map((bullet) => (
-            <li key={bullet}>{bullet}</li>
+            <li key={bullet}>{t(bullet)}</li>
           ))}
         </ul>
       ) : null}
       <div className="card__spacer" />
       {item.linkHref ? (
         <LinkArrow href={href || item.linkHref} target={item.linkExternal ? "_blank" : undefined}>
-          {item.linkLabel || "Подробнее"}
+          {t(item.linkLabel || "Подробнее")}
         </LinkArrow>
       ) : null}
     </article>
@@ -192,13 +197,17 @@ export function FormatCard({ item, index, href }: any) {
 }
 
 export function DirectionCard({ item, index }: any) {
+  const t = useT();
+  const locale = useLocale();
   const count = (item.topics || []).length;
+  const topicsLabel =
+    locale === "en" ? (count === 1 ? "topic" : "topics") : plural(count, "тема", "темы", "тем");
   return (
     <article className={"direction reveal" + (index % 4 ? ` reveal--d${index % 4}` : "")}>
       <div className="direction__top">
         <span className="direction__index">{pad(index)}</span>
         <span className="direction__count">
-          {count} {plural(count, "тема", "темы", "тем")}
+          {count} {topicsLabel}
         </span>
       </div>
       {item.icon ? (
@@ -206,10 +215,10 @@ export function DirectionCard({ item, index }: any) {
           <Icon name={item.icon} />
         </span>
       ) : null}
-      <h3 className="direction__title">{item.title}</h3>
+      <h3 className="direction__title">{t(item.title)}</h3>
       <ul className="check-list">
         {(item.topics || []).map((topic) => (
-          <li key={topic}>{topic}</li>
+          <li key={topic}>{t(topic)}</li>
         ))}
       </ul>
     </article>
@@ -217,6 +226,7 @@ export function DirectionCard({ item, index }: any) {
 }
 
 export function IconCard({ item, index, cardClass = "card card--hover" }: any) {
+  const t = useT();
   const hasLink = item.linkLabel && item.linkHref;
   return (
     <article className={`${cardClass} reveal${index % 4 ? ` reveal--d${index % 4}` : ""}`}>
@@ -225,13 +235,13 @@ export function IconCard({ item, index, cardClass = "card card--hover" }: any) {
           <Icon name={item.icon} />
         </span>
       ) : null}
-      <h3 className="card__title">{item.title}</h3>
-      <p className="card__text">{item.text}</p>
+      <h3 className="card__title">{t(item.title)}</h3>
+      <p className="card__text">{t(item.text)}</p>
       {hasLink ? (
         <>
           <div className="card__spacer" />
           <LinkArrow href={item.linkHref} target={item.linkExternal ? "_blank" : undefined}>
-            {item.linkLabel}
+            {t(item.linkLabel)}
           </LinkArrow>
         </>
       ) : null}
@@ -240,15 +250,16 @@ export function IconCard({ item, index, cardClass = "card card--hover" }: any) {
 }
 
 export function NumCard({ item, index }: any) {
+  const t = useT();
   const icon = /^mailto:/i.test(item.linkHref || "") ? "mail" : "doc";
   return (
     <div className={"card reveal" + (index % 4 ? ` reveal--d${index % 4}` : "")}>
       <span className="card__num">{pad(index)}</span>
-      <h3 className="card__title">{item.title}</h3>
-      <p className="card__text">{item.text}</p>
+      <h3 className="card__title">{t(item.title)}</h3>
+      <p className="card__text">{t(item.text)}</p>
       {item.linkHref ? (
         <LinkArrow href={item.linkHref} icon={icon} target={item.linkExternal ? "_blank" : undefined}>
-          {item.linkLabel || "Подробнее"}
+          {t(item.linkLabel || "Подробнее")}
         </LinkArrow>
       ) : null}
     </div>
@@ -256,35 +267,39 @@ export function NumCard({ item, index }: any) {
 }
 
 export function Stat({ item, index = 0, className = "" }: any) {
+  const t = useT();
   return (
     <div className={`stat${className ? " " + className : ""}${index ? " reveal reveal--d" + (index % 4) : ""}`}>
-      <span className="stat__value">{item.value}</span>
-      <span className="stat__label">{item.label}</span>
+      <span className="stat__value">{t(item.value)}</span>
+      <span className="stat__label">{t(item.label)}</span>
     </div>
   );
 }
 
 export function Step({ item, index }: any) {
+  const t = useT();
   return (
     <div className={"step reveal" + (index % 4 ? ` reveal--d${index % 4}` : "")}>
-      <h3 className="step__title">{item.title}</h3>
-      <p className="step__text">{item.text}</p>
+      <h3 className="step__title">{t(item.title)}</h3>
+      <p className="step__text">{t(item.text)}</p>
     </div>
   );
 }
 
 export function Paragraphs({ text }: any) {
+  const t = useT();
   return String(text || "")
     .split(/\n\s*\n/)
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part, index) => <p key={index}>{part}</p>);
+    .map((part, index) => <p key={index}>{t(part)}</p>);
 }
 
 export function FaqItem({ item, index }: any) {
+  const t = useT();
   return (
     <details className={"accordion__item reveal" + (index % 4 ? ` reveal--d${index % 4}` : "")}>
-      <summary className="accordion__summary">{item.question}</summary>
+      <summary className="accordion__summary">{t(item.question)}</summary>
       <div className="accordion__body">
         <Paragraphs text={item.answer} />
       </div>
@@ -293,12 +308,13 @@ export function FaqItem({ item, index }: any) {
 }
 
 export function NewsCard({ item, index, content }: any) {
+  const t = useT();
   const hasImage = Boolean(item.image);
-  const label = categoryLabel(content, item.category);
+  const label = t(categoryLabel(content, item.category));
   const external = isExternalHref(item.url);
   const title = (
     <>
-      {item.title}
+      {t(item.title)}
     </>
   );
 
@@ -313,7 +329,7 @@ export function NewsCard({ item, index, content }: any) {
           <img
             className="news-card__img"
             src={item.image}
-            alt={item.imageAlt || ""}
+            alt={t(item.imageAlt || "")}
             loading="lazy"
             decoding="async"
           />
@@ -334,7 +350,7 @@ export function NewsCard({ item, index, content }: any) {
         <div className="news-card__foot">
           <span>{label}</span>
           <span aria-hidden="true">·</span>
-          <span>{item.source || "ИнфоТеКС Академия"}</span>
+          <span>{t(item.source || "ИнфоТеКС Академия")}</span>
         </div>
       </div>
     </article>
@@ -355,38 +371,278 @@ export function CtaPanel({ title, text, actions, id }: any) {
   );
 }
 
-/** Отрисовка дополнительных разделов из админки. */
-export function CustomSections({ content, page }: any) {
-  const blocks = (content.customSections || []).filter(
-    (block) => block && block.visible !== false && block.page === page
-  );
+/* ------------------------------------------------------------- блоки CMS v2 */
 
-  return blocks.map((block) => <CustomSection key={block.id} block={block} />);
+function cmsId(block) {
+  return `cms-block-${String(block.id || "new").replace(/[^a-z0-9_-]/gi, "-")}`;
 }
 
-function CustomSection({ block }) {
-  const id = `cms-section-${String(block.id || "new").replace(/[^a-z0-9_-]/gi, "-")}`;
-  const items = Array.isArray(block.items) ? block.items : [];
-  const themeClass =
-    block.type === "stats"
+function gridForCount(count) {
+  if (count <= 2) return "grid--2";
+  if (count === 3) return "grid--3";
+  return "grid--4";
+}
+
+/** Фон секции блока: theme из админки + особый случай «цифры на тёмном». */
+function blockSurfaceClass(block) {
+  if (block.type === "stats") return " section--dark";
+  if (block.theme === "soft") return " section--soft";
+  if (block.theme === "dark") return " section--dark";
+  return "";
+}
+
+/** Надзаголовок секции для коллекции — зависит от шаблона её записей. */
+const COLLECTION_EYEBROW = {
+  format: "Форматы",
+  direction: "Направления",
+  iconCard: "Дополнительно",
+  numCard: "Дополнительно",
+  stat: "Цифры",
+  step: "Этапы",
+  faq: "Вопросы",
+  course: "Программы",
+  news: "Новости",
+};
+
+/** Карточка курса из коллекции (шаблон course). */
+export function CourseCard({ item, index = 0 }: any) {
+  const t = useT();
+  const href = item.linkHref || item.href || "";
+  return (
+    <article className={"cs-course reveal" + (index % 4 ? ` reveal--d${index % 4}` : "")}>
+      {item.tag ? <span className="cs-course__tag">{t(item.tag)}</span> : null}
+      <h3 className="cs-course__title">{t(item.title)}</h3>
+      <p className="cs-course__text">{t(item.text)}</p>
+      <div className="cs-course__foot">
+        <span className="cs-course__meta">{t(item.meta)}</span>
+        {href ? (
+          <SmartLink className="cs-course__link" href={href}>
+            {t("Подробнее")} →
+          </SmartLink>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * Блоки страницы из админки (CMS v2).
+ * page — id встроенной страницы ("index.html"), путь ("/grants") или slug.
+ * Если content не передан, берётся из ContentProvider.
+ */
+export function PageBlocks({ content: providedContent, page }: any) {
+  const { content: contextContent } = useContent();
+  const content = providedContent || contextContent;
+  const blocks = pageBlocks(content, page);
+
+  if (!blocks.length) return null;
+
+  return (
+    <>
+      {blocks.map((block) => (
+        <CmsBlock key={block.id} block={block} content={content} />
+      ))}
+    </>
+  );
+}
+
+/** Единый рендерер одного блока страницы. */
+export function CmsBlock({ block, content }: any) {
+  if (!block || typeof block !== "object") return null;
+  if (block.type === "collection") return <CollectionBlock block={block} content={content} />;
+  if (block.type === "news") return <NewsBlock block={block} content={content} />;
+  return <CustomBlock block={block} />;
+}
+
+/** Блок-коллекция: секция с записями выбранной коллекции. */
+function CollectionBlock({ block, content }) {
+  const t = useT();
+  const group = getGroup(content, block.collectionId);
+  if (!group) return null;
+
+  const items = visibleItems(group.items);
+  if (!items.length) return null;
+
+  const template = COLLECTION_EYEBROW[group.template] ? group.template : "iconCard";
+  const id = cmsId(block);
+  const title = t(block.title || group.title);
+  const lead = t(block.lead || group.description);
+  const sectionClass =
+    template === "stat"
       ? " section--dark"
-      : block.theme === "soft"
-        ? " section--soft"
-        : block.theme === "dark"
-          ? " section--dark"
+      : block.theme === "dark"
+        ? " section--dark"
+        : block.theme === "soft"
+          ? " section--soft"
           : "";
-  const grid = items.length <= 2 ? "grid--2" : items.length === 3 ? "grid--3" : "grid--4";
+  /* Необязательные настройки оформления коллекции из схемы (grid/cardClass). */
+  const grid =
+    typeof group.grid === "string" && /^grid--(2|3|4)$/.test(group.grid)
+      ? group.grid
+      : gridForCount(items.length);
+  const cardClass =
+    group.cardClass || (block.theme === "dark" ? "card card--dark" : "card card--hover");
+
+  let body = null;
+
+  if (template === "format") {
+    body = (
+      <div className={`grid ${grid}`}>
+        {items.map((item, index) => (
+          <FormatCard key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "direction") {
+    body = (
+      <div className={`grid ${grid}`}>
+        {items.map((item, index) => (
+          <DirectionCard key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "numCard") {
+    body = (
+      <div className={`grid ${grid}`}>
+        {items.map((item, index) => (
+          <NumCard key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "stat") {
+    body = (
+      <div className={`grid ${grid}`}>
+        {items.map((item, index) => (
+          <Stat key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "step") {
+    body = (
+      <div className="steps">
+        {items.map((item, index) => (
+          <Step key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "faq") {
+    body = (
+      <div className="accordion">
+        {items.map((item, index) => (
+          <FaqItem key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "course") {
+    body = (
+      <div className={`grid ${grid}`}>
+        {items.map((item, index) => (
+          <CourseCard key={item.id || index} item={item} index={index} />
+        ))}
+      </div>
+    );
+  } else if (template === "news") {
+    body = (
+      <div className="news-grid">
+        {items.map((item, index) => (
+          <NewsCard key={item.id || index} item={item} index={index} content={content} />
+        ))}
+      </div>
+    );
+  } else {
+    body = (
+      <div className={`grid ${grid}`}>
+        {items.map((item, index) => (
+          <IconCard key={item.id || index} item={item} index={index} cardClass={cardClass} />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <section
+      className={`section${sectionClass}`}
+      aria-labelledby={title ? id : undefined}
+      data-cms-block="collection"
+      data-cms-block-id={block.id}
+    >
+      <div className={"container" + (template === "faq" ? " container--narrow" : "")}>
+        {title ? (
+          <SectionHead
+            eyebrow={t(COLLECTION_EYEBROW[template])}
+            title={title}
+            titleId={id}
+            lead={lead}
+          />
+        ) : null}
+        {body}
+      </div>
+    </section>
+  );
+}
+
+/** Блок-лента новостей: последние видимые новости сайта. */
+function NewsBlock({ block, content }) {
+  const t = useT();
+  const limit = Number(block.limit) > 0 ? Math.round(Number(block.limit)) : 3;
+  const items = visibleItems(content && content.news)
+    .slice()
+    .sort((left, right) => String(right.date || "").localeCompare(String(left.date || "")))
+    .slice(0, limit);
+
+  if (!items.length) return null;
+
+  const id = cmsId(block);
+
+  return (
+    <section
+      className={`section${blockSurfaceClass(block)}`}
+      aria-labelledby={id}
+      data-cms-block="news"
+      data-cms-block-id={block.id}
+    >
+      <div className="container">
+        <SectionHead
+          eyebrow={t("Новости")}
+          title={t(block.title || "Новости Академии")}
+          titleId={id}
+          lead={block.lead ? t(block.lead) : block.lead}
+        />
+        <div className="news-grid">
+          {items.map((item, index) => (
+            <NewsCard key={item.id || index} item={item} index={index} content={content} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Универсальные блоки cards/checklist/text/stats/faq (бывший CustomSections). */
+function CustomBlock({ block }) {
+  const t = useT();
+  const id = cmsId(block);
+  const items = Array.isArray(block.items) ? block.items : [];
+  const themeClass = blockSurfaceClass(block);
+  const grid = gridForCount(items.length);
 
   return (
     <section
       className={`section${themeClass}`}
       aria-labelledby={id}
       data-cms-custom-section
+      data-cms-block={block.type}
+      data-cms-block-id={block.id}
     >
       <div className={"container" + (block.type === "faq" ? " container--narrow" : "")}>
         {block.type === "cards" ? (
           <>
-            <SectionHead eyebrow="Дополнительно" title={block.title} titleId={id} lead={block.lead} />
+            <SectionHead
+              eyebrow={t("Дополнительно")}
+              title={t(block.title || "")}
+              titleId={id}
+              lead={block.lead ? t(block.lead) : block.lead}
+            />
             <div className={`grid ${grid}`}>
               {items.map((item, index) => (
                 <article
@@ -400,13 +656,13 @@ function CustomSection({ block }) {
                       <Icon name={item.icon} />
                     </span>
                   ) : null}
-                  <h3 className="card__title">{item.title}</h3>
-                  <p className="card__text">{item.text}</p>
+                  <h3 className="card__title">{t(item.title)}</h3>
+                  <p className="card__text">{t(item.text)}</p>
                   {item.linkLabel && item.linkHref ? (
                     <>
                       <div className="card__spacer" />
                       <LinkArrow href={item.linkHref} target={item.linkExternal ? "_blank" : undefined}>
-                        {item.linkLabel}
+                        {t(item.linkLabel)}
                       </LinkArrow>
                     </>
                   ) : null}
@@ -419,14 +675,14 @@ function CustomSection({ block }) {
         {block.type === "checklist" ? (
           <div className="split">
             <div className="stack reveal">
-              <p className="eyebrow">Дополнительно</p>
-              <h2 id={id}>{block.title}</h2>
-              {block.lead ? <p className="lead">{block.lead}</p> : null}
+              <p className="eyebrow">{t("Дополнительно")}</p>
+              <h2 id={id}>{t(block.title || "")}</h2>
+              {block.lead ? <p className="lead">{t(block.lead)}</p> : null}
             </div>
             <div className="card card--flat reveal">
               <ul className="check-list">
                 {items.map((item, index) => (
-                  <li key={item.id || index}>{item.text}</li>
+                  <li key={item.id || index}>{t(item.text)}</li>
                 ))}
               </ul>
             </div>
@@ -436,9 +692,9 @@ function CustomSection({ block }) {
         {block.type === "text" ? (
           <div className="split">
             <div className="stack reveal">
-              <p className="eyebrow">Дополнительно</p>
-              <h2 id={id}>{block.title}</h2>
-              {block.lead ? <p className="lead">{block.lead}</p> : null}
+              <p className="eyebrow">{t("Дополнительно")}</p>
+              <h2 id={id}>{t(block.title || "")}</h2>
+              {block.lead ? <p className="lead">{t(block.lead)}</p> : null}
             </div>
             <div className="stack reveal">
               <Paragraphs text={items.length ? items.map((item) => item.text).join("\n\n") : block.paragraphs} />
@@ -448,7 +704,12 @@ function CustomSection({ block }) {
 
         {block.type === "stats" ? (
           <>
-            <SectionHead eyebrow="Цифры" title={block.title} titleId={id} lead={block.lead} />
+            <SectionHead
+              eyebrow={t("Цифры")}
+              title={t(block.title || "")}
+              titleId={id}
+              lead={block.lead ? t(block.lead) : block.lead}
+            />
             <div className="stats">
               {items.map((item, index) => (
                 <Stat key={item.id || index} item={item} index={index} />
@@ -459,7 +720,12 @@ function CustomSection({ block }) {
 
         {block.type === "faq" ? (
           <>
-            <SectionHead eyebrow="Вопросы" title={block.title} titleId={id} lead={block.lead} />
+            <SectionHead
+              eyebrow={t("Вопросы")}
+              title={t(block.title || "")}
+              titleId={id}
+              lead={block.lead ? t(block.lead) : block.lead}
+            />
             <div className="accordion">
               {items.map((item, index) => (
                 <FaqItem key={item.id || index} item={item} index={index} />

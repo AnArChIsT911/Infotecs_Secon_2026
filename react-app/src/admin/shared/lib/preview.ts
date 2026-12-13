@@ -23,6 +23,15 @@ body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
 .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
 .step::before { position: static; display: block; padding: 0; background: none; }
 .section--dark.step-wrap { background: var(--surface-dark); border-radius: 16px; padding: 22px !important; }
+/* Карточка курса: минимальный набор стилей, чтобы превью не зависело от модуля. */
+.cs-course { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--surface); }
+.cs-course__tag { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-strong); font-size: 11px; font-weight: 600; }
+.cs-course__title { margin: 0; font-size: 1.05rem; color: var(--text-strong); }
+.cs-course__text { margin: 0; font-size: 0.9rem; color: var(--text-muted); }
+.cs-course__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; }
+.cs-course__meta { font-size: 0.78rem; color: var(--text-muted); }
+.cs-course__link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--brand-strong); text-decoration: none; }
+.cs-course__link svg { width: 15px; height: 15px; }
 `;
 
 const ESCAPES = {
@@ -286,6 +295,23 @@ function renderNews(item, content) {
   );
 }
 
+function renderCourse(item) {
+  const link = item.linkHref
+    ? `<a class="cs-course__link" href="${escapeHtml(safeUrl(item.linkHref))}"${linkAttrs(item)}>` +
+      `Подробнее ${iconMarkup("arrow")}</a>`
+    : "";
+  return (
+    '<article class="cs-course">' +
+    `<span class="cs-course__tag">${escapeHtml(item.tag || "Курс")}</span>` +
+    `<h3 class="cs-course__title">${escapeHtml(item.title)}</h3>` +
+    `<p class="cs-course__text">${escapeHtml(item.text)}</p>` +
+    '<div class="cs-course__foot">' +
+    `<span class="cs-course__meta">${escapeHtml(item.meta || "")}</span>` +
+    link +
+    "</div></article>"
+  );
+}
+
 /**
  * HTML карточки в том же окружении, в котором она стоит на сайте.
  * @returns {string} markup для iframe.srcdoc (уже обёрнут в section/container)
@@ -317,6 +343,8 @@ export function renderPreviewHtml(template, item, group, content) {
   } else if (template === "faq") {
     inner = renderFaq(item);
     wrapperClass = "accordion";
+  } else if (template === "course") {
+    inner = renderCourse(item);
   } else {
     inner = `<p class="card__text">${escapeHtml("Нет предпросмотра для этого типа")}</p>`;
   }
@@ -328,7 +356,7 @@ export function renderPreviewHtml(template, item, group, content) {
   );
 }
 
-/* ------------------------------------------------------- дополнительные блоки */
+/* ----------------------------------------------------- блоки страниц (v2) */
 function gridFor(count) {
   if (count <= 2) return "grid--2";
   if (count === 3) return "grid--3";
@@ -342,17 +370,18 @@ function themeClass(block) {
   return "";
 }
 
-function sectionHeading(block, eyebrow) {
+function sectionHeading(block, eyebrow, fallbackTitle) {
+  const title = block.title || fallbackTitle || "Раздел";
   return (
     '<div class="section-head">' +
-    `<p class="eyebrow">${escapeHtml(eyebrow || "Дополнительно")}</p>` +
-    `<h2>${escapeHtml(block.title || "Раздел")}</h2>` +
+    `<p class="eyebrow">${escapeHtml(eyebrow || "Раздел")}</p>` +
+    `<h2>${escapeHtml(title)}</h2>` +
     (block.lead ? `<p class="section-head__lead">${escapeHtml(block.lead)}</p>` : "") +
     "</div>"
   );
 }
 
-function customCard(item, index) {
+function customCard(item) {
   let link = "";
   if (item.linkLabel && item.linkHref) {
     link =
@@ -370,20 +399,133 @@ function customCard(item, index) {
   );
 }
 
-export function renderCustomPreview(block) {
+function placeholderSection(message, theme) {
+  return (
+    `<section class="section${theme || ""}"><div class="container">` +
+    `<div class="card card--flat"><p class="card__text">${escapeHtml(message)}</p></div>` +
+    "</div></section>"
+  );
+}
+
+function sampleNews(content) {
+  const categories =
+    content && Array.isArray(content.newsCategories) ? content.newsCategories : [];
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return {
+    id: "preview-news",
+    title: "Заголовок новости",
+    date: `${today.getFullYear()}-${month}-${day}`,
+    category: categories.length ? categories[0].id : "",
+    url: "#",
+    source: "ИнфоТеКС Академия",
+    image: "",
+    imageAlt: "",
+    visible: true,
+  };
+}
+
+function renderCollectionBlock(block, content) {
+  const groups = content && content.groups ? content.groups : {};
+  const group = block.collectionId ? groups[block.collectionId] : null;
+  if (!group) {
+    return placeholderSection(
+      block.collectionId
+        ? `Коллекция «${block.collectionId}» не найдена — выберите другую в настройках блока.`
+        : "В блоке не выбрана коллекция.",
+      themeClass(block)
+    );
+  }
+  const template = group.template || "iconCard";
+  const items = (Array.isArray(group.items) ? group.items : []).filter(
+    (item) => item && item.visible !== false
+  );
+  const heading = sectionHeading(block, "Коллекция", group.title || group.id);
+
+  let body = "";
+  if (template === "faq") {
+    body = `<div class="accordion">${items.map((item) => renderFaq(item)).join("")}</div>`;
+  } else if (template === "stat") {
+    body = `<div class="stats">${items.map((item) => renderStat(item)).join("")}</div>`;
+  } else if (template === "step") {
+    body = `<div class="steps">${items.map((item) => renderStep(item)).join("")}</div>`;
+  } else if (template === "direction") {
+    body = `<div class="directions">${items
+      .map((item, index) => renderDirection(item, index))
+      .join("")}</div>`;
+  } else if (template === "format") {
+    body = `<div class="grid ${gridFor(items.length)}">${items
+      .map((item, index) => renderFormat(item, index))
+      .join("")}</div>`;
+  } else if (template === "numCard") {
+    body = `<div class="grid ${gridFor(items.length)}">${items
+      .map((item, index) => renderNumCard(item, index))
+      .join("")}</div>`;
+  } else if (template === "course") {
+    body = `<div class="grid ${gridFor(items.length)}">${items
+      .map((item) => renderCourse(item))
+      .join("")}</div>`;
+  } else {
+    body = `<div class="grid ${gridFor(items.length)}">${items
+      .map((item) => renderIconCard(item, group))
+      .join("")}</div>`;
+  }
+
+  const empty = items.length
+    ? ""
+    : `<p class="lead">В коллекции пока нет видимых записей — блок будет пустым.</p>`;
+
+  return (
+    `<section class="section${themeClass(block)}"><div class="container">` +
+    heading +
+    empty +
+    body +
+    "</div></section>"
+  );
+}
+
+function renderNewsBlock(block, content) {
+  const limit = Math.min(12, Math.max(1, Number(block.limit) || 3));
+  const news = content && Array.isArray(content.news) ? content.news : [];
+  const visible = news.filter((item) => item && item.visible !== false).slice(0, limit);
+  const sample = !visible.length;
+  const items = sample ? [sampleNews(content)] : visible;
+  return (
+    `<section class="section${themeClass(block)}"><div class="container">` +
+    sectionHeading(block, "Новости", "Новости Академии") +
+    `<div class="news-grid">${items.map((item) => renderNews(item, content)).join("")}</div>` +
+    (sample
+      ? '<p class="lead">Так будет выглядеть карточка новости — в ленте пока нет записей.</p>'
+      : "") +
+    "</div></section>"
+  );
+}
+
+/**
+ * HTML произвольного блока страницы (CMS v2). Для блока «коллекция» рисуются
+ * карточки выбранной коллекции, для «ленты новостей» — карточки новостей или
+ * карточку-образец, если новостей нет.
+ */
+export function renderBlockPreview(block, content) {
+  if (!block) return placeholderSection("Блок не выбран.");
   const items = Array.isArray(block.items) ? block.items : [];
+
+  if (block.type === "collection") return renderCollectionBlock(block, content);
+  if (block.type === "news") return renderNewsBlock(block, content);
+
   let html = `<section class="section${themeClass(block)}"><div class="container${
     block.type === "faq" ? " container--narrow" : ""
   }">`;
 
   if (block.type === "cards") {
-    html += sectionHeading(block);
+    html += sectionHeading(block, "Карточки");
     html += `<div class="grid ${gridFor(items.length)}">`;
-    html += items.map((item, index) => customCard(item, index)).join("");
+    html += items.map((item) => customCard(item)).join("");
     html += "</div>";
   } else if (block.type === "checklist") {
     html += '<div class="split"><div class="stack">';
-    html += '<p class="eyebrow">Дополнительно</p>';
+    html += '<p class="eyebrow">Чек-лист</p>';
     html += `<h2>${escapeHtml(block.title || "Раздел")}</h2>`;
     if (block.lead) html += `<p class="lead">${escapeHtml(block.lead)}</p>`;
     html += "</div>";
@@ -395,7 +537,7 @@ export function renderCustomPreview(block) {
       ? items.map((item) => escapeHtml(item.text || "")).join("\n\n")
       : block.paragraphs || "";
     html += '<div class="split"><div class="stack">';
-    html += '<p class="eyebrow">Дополнительно</p>';
+    html += '<p class="eyebrow">Текст</p>';
     html += `<h2>${escapeHtml(block.title || "Раздел")}</h2>`;
     if (block.lead) html += `<p class="lead">${escapeHtml(block.lead)}</p>`;
     html += "</div>";
@@ -410,10 +552,30 @@ export function renderCustomPreview(block) {
     html += '<div class="accordion">';
     html += items.map((item) => renderFaq(item)).join("");
     html += "</div>";
+  } else {
+    html += '<p class="lead">Нет предпросмотра для этого типа блока.</p>';
   }
 
   html += "</div></section>";
   return html;
+}
+
+/**
+ * Предпросмотр всей страницы: только её CMS-блоки (встроенная вёрстка
+ * страницы живёт в React-коде и здесь не участвует).
+ */
+export function renderPagePreview(page, content) {
+  const blocks = (page && Array.isArray(page.blocks) ? page.blocks : []).filter(
+    (block) => block && block.visible !== false
+  );
+  if (!blocks.length) {
+    return placeholderSection(
+      page && page.builtIn
+        ? "У этой встроенной страницы пока нет блоков. Блоки из CMS выводятся после основного содержимого страницы."
+        : "На странице пока нет блоков. Добавьте первый блок — он станет содержимым страницы."
+    );
+  }
+  return blocks.map((block) => renderBlockPreview(block, content)).join("");
 }
 
 export function buildPreviewDocument(body) {

@@ -1,5 +1,5 @@
-/* ============================================================================
-   InfoteCS Academy — admin panel
+﻿/* ============================================================================
+   InfoteCS Academy вЂ” admin panel
    Reuses design tokens and the base layer; everything below is admin-only.
    ========================================================================== */
 
@@ -8,7 +8,7 @@
 }
 
 .admin-body {
-  background: var(--gray-050);
+  background: var(--gray-50);
 }
 
 .admin-body > .admin-app {
@@ -80,12 +80,12 @@
 }
 
 .btn--danger {
-  background: var(--accent);
+  background: var(--coral-500);
   color: var(--white);
 }
 
 .btn--danger:hover {
-  background: var(--accent-strong);
+  background: var(--coral-700);
   color: var(--white);
 }
 
@@ -150,7 +150,7 @@
 .field__error {
   font-size: var(--fs-xs);
   font-weight: 500;
-  color: var(--accent-strong);
+  color: var(--coral-700);
 }
 
 .input,
@@ -193,7 +193,7 @@
 .field.has-error .input,
 .field.has-error .textarea,
 .field.has-error .select {
-  border-color: var(--accent);
+  border-color: var(--coral-500);
   box-shadow: 0 0 0 3px rgba(192, 76, 54, 0.12);
 }
 
@@ -299,7 +299,7 @@
 .auth__error {
   min-height: 18px;
   font-size: var(--fs-xs);
-  color: var(--accent-strong);
+  color: var(--coral-700);
 }
 
 .auth__hint {
@@ -524,8 +524,8 @@
 .dirty-pill {
   padding: 3px 9px;
   border-radius: var(--r-pill);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--coral-050);
+  color: var(--coral-700);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -661,7 +661,7 @@
 }
 
 .row.is-hidden-item {
-  background: var(--gray-050);
+  background: var(--gray-50);
 }
 
 .row.is-hidden-item .row__title {
@@ -750,8 +750,8 @@
 }
 
 .badge--accent {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--coral-050);
+  color: var(--coral-700);
 }
 
 .badge--muted {
@@ -869,7 +869,7 @@
 }
 
 .dot--bad {
-  background: var(--accent);
+  background: var(--coral-500);
 }
 
 .kv {
@@ -901,14 +901,14 @@
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--r-sm);
-  background: var(--gray-050);
+  background: var(--gray-50);
   font-size: var(--fs-xs);
   color: var(--text);
 }
 
 .health-item--bad {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--coral-050);
+  color: var(--coral-700);
 }
 
 .health-item--warn {
@@ -988,7 +988,7 @@
   gap: 10px;
   padding: 22px 20px;
   border-left: 1px solid var(--line-soft);
-  background: var(--gray-050);
+  background: var(--gray-50);
   overflow-y: auto;
 }
 
@@ -1035,7 +1035,7 @@
   flex: 1;
   min-width: 160px;
   font-size: var(--fs-xs);
-  color: var(--accent-strong);
+  color: var(--coral-700);
 }
 
 .editor__foot .btn:last-child {
@@ -1069,8 +1069,8 @@
 }
 
 .list-editor__remove:hover {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--coral-050);
+  color: var(--coral-700);
 }
 
 .list-editor__remove svg {
@@ -1090,7 +1090,7 @@
   overflow: hidden;
   border: 1px dashed var(--line);
   border-radius: var(--r-sm);
-  background: var(--gray-050);
+  background: var(--gray-50);
   color: var(--text-muted);
   font-size: var(--fs-xs);
 }
@@ -1213,7 +1213,7 @@
 }
 
 .toast--error {
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--coral-500);
 }
 
 @keyframes toast-in {
@@ -1255,8 +1255,8 @@
 }
 
 .icon-btn--danger:hover {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--coral-050);
+  color: var(--coral-700);
 }
 
 .icon-btn:disabled {
@@ -1316,7 +1316,7 @@
   padding: 14px;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
-  background: var(--gray-050);
+  background: var(--gray-50);
 }
 
 .section-item .panel__head {

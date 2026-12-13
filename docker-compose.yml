@@ -1,0 +1,57 @@
+# ============================================================================
+#  ИнфоТеКС Академия — запуск в Docker.
+#
+#  1) cp .env.example .env && заполните секреты (см. docs/DEPLOY.md)
+#  2) docker compose build        # SITE_URL/PUBLIC_BASE берутся из .env
+#  3) docker compose up -d
+#  4) docker compose logs -f app
+#
+#  Сайт слушает 127.0.0.1:8080 — снаружи его закрывает nginx из deploy/nginx.conf
+#  (TLS, HSTS, proxy). Напрямую порт в интернет не публикуйте.
+# ============================================================================
+name: infotecs-academy
+
+services:
+  app:
+    build:
+      context: .
+      # Адрес сайта зашивается в статику на этапе сборки.
+      args:
+        SITE_URL: ${SITE_URL:-}
+        PUBLIC_BASE: ${PUBLIC_BASE:-/}
+    image: infotecs-academy:latest
+    container_name: infotecs-academy
+    restart: unless-stopped
+    env_file: .env
+    # Внутри контейнера сервер обязан слушать все интерфейсы.
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8080"
+      REACT_DIST: /app/build-react
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Шифрованные аккаунты/админ/портфолио и резервные копии content.json —
+      # только на хосте, переживают пересоздание контейнера.
+      - ./storage:/app/storage
+      - ./react-app/.data:/app/react-app/.data
+    # Каталоги томов должны принадлежать uid контейнера:
+    #   sudo chown -R 1000:1000 storage react-app/.data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

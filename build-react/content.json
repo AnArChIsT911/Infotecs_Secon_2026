@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-08T09:19:06.276Z",
   "newsCategories": [
     {
@@ -110,11 +110,10 @@
       "id": "formats",
       "title": "Форматы участия",
       "description": "Три способа войти в Академию — карточки на главной странице.",
+      "template": "format",
       "pages": [
         "index.html"
       ],
-      "template": "format",
-      "grid": "grid--3",
       "items": [
         {
           "id": "format-internship",
@@ -167,18 +166,19 @@
           "linkExternal": false,
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "grid--3"
     },
     "directions": {
       "id": "directions",
       "title": "Направления исследований",
       "description": "Одни и те же направления показываются на главной и на странице грантов.",
+      "template": "direction",
       "pages": [
         "index.html",
         "grants.html"
       ],
-      "template": "direction",
-      "grid": "directions",
       "items": [
         {
           "id": "direction-applied",
@@ -216,17 +216,18 @@
           ],
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "directions"
     },
     "stats": {
       "id": "stats",
       "title": "Академия в цифрах",
       "description": "Показатели на тёмной секции главной страницы.",
+      "template": "stat",
       "pages": [
         "index.html"
       ],
-      "template": "stat",
-      "grid": "stats",
       "items": [
         {
           "id": "stat-founded",
@@ -252,17 +253,18 @@
           "label": "полученных патентов",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "stats"
     },
     "grantSteps": {
       "id": "grantSteps",
       "title": "Шаги подачи заявки на грант",
       "description": "Блок «Четыре шага до гранта» на странице грантов.",
+      "template": "step",
       "pages": [
         "grants.html"
       ],
-      "template": "step",
-      "grid": "steps",
       "items": [
         {
           "id": "grant-step-direction",
@@ -288,18 +290,18 @@
           "text": "Эксперты рассматривают заявку до 4 недель. При положительном решении с вами свяжется куратор.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "steps"
     },
     "accelConditions": {
       "id": "accelConditions",
       "title": "Кто может участвовать в акселераторе",
       "description": "Шесть карточек с условиями участия.",
+      "template": "iconCard",
       "pages": [
         "accelerator.html"
       ],
-      "template": "iconCard",
-      "cardClass": "card",
-      "grid": "grid--3",
       "items": [
         {
           "id": "accel-cond-team",
@@ -343,19 +345,19 @@
           "text": "Лучшие заявки получают финансирование по правилам грантовой программы.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "grid--3",
+      "cardClass": "card"
     },
     "accelGains": {
       "id": "accelGains",
       "title": "Что получают участники",
       "description": "Четыре тёмные карточки в секции «Не только конкурс».",
+      "template": "iconCard",
       "pages": [
         "accelerator.html"
       ],
-      "template": "iconCard",
-      "cardClass": "card card--dark",
-      "grid": "grid--4",
-      "theme": "dark",
       "items": [
         {
           "id": "accel-gain-mentors",
@@ -385,17 +387,20 @@
           "text": "Возможность получить финансирование на реализацию заявки.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "grid--4",
+      "cardClass": "card card--dark",
+      "theme": "dark"
     },
     "accelSteps": {
       "id": "accelSteps",
       "title": "Этапы акселератора",
       "description": "Пять шагов в блоке «Как устроен акселератор».",
+      "template": "step",
       "pages": [
         "accelerator.html"
       ],
-      "template": "step",
-      "grid": "steps",
       "items": [
         {
           "id": "accel-step-apply",
@@ -427,17 +432,18 @@
           "text": "Очная или заочная защита проектов перед экспертной комиссией.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "steps"
     },
     "accelApply": {
       "id": "accelApply",
       "title": "Как подать заявку",
       "description": "Две пронумерованные карточки на странице акселератора.",
+      "template": "numCard",
       "pages": [
         "accelerator.html"
       ],
-      "template": "numCard",
-      "grid": "grid--tight",
       "items": [
         {
           "id": "accel-apply-form",
@@ -457,17 +463,18 @@
           "linkExternal": false,
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "grid--tight"
     },
     "faq": {
       "id": "faq",
       "title": "Частые вопросы",
       "description": "Аккордеон на странице акселератора.",
+      "template": "faq",
       "pages": [
         "accelerator.html"
       ],
-      "template": "faq",
-      "grid": "accordion",
       "items": [
         {
           "id": "faq-difference",
@@ -505,18 +512,18 @@
           "answer": "Команде предлагается заключить договор с АО «ИнфоТеКС» на выполнение работ по проекту из заявки. Техническое задание и условия определяются документами программы грантов.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "accordion"
     },
     "aboutWhat": {
       "id": "aboutWhat",
       "title": "Чем занимается Академия",
       "description": "Четыре направления работы на странице «Об академии».",
+      "template": "iconCard",
       "pages": [
         "about.html"
       ],
-      "template": "iconCard",
-      "cardClass": "card card--hover",
-      "grid": "grid--4",
       "items": [
         {
           "id": "about-what-internships",
@@ -546,18 +553,19 @@
           "text": "Площадки обмена опытом, участие экспертов в учебных программах и ГЭК.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "grid--4",
+      "cardClass": "card card--hover"
     },
     "aboutAudience": {
       "id": "aboutAudience",
       "title": "Кому помогает Академия",
       "description": "Четыре карточки аудиторий на странице «Об академии».",
+      "template": "iconCard",
       "pages": [
         "about.html"
       ],
-      "template": "iconCard",
-      "cardClass": "card card--flat",
-      "grid": "grid--2",
       "items": [
         {
           "id": "about-audience-students",
@@ -587,8 +595,229 @@
           "text": "Акселератор с менторами и защитой заявки перед экспертами.",
           "visible": true
         }
-      ]
+      ],
+      "visible": true,
+      "grid": "grid--2",
+      "cardClass": "card card--flat"
+    },
+    "sandboxCourses": {
+      "id": "sandboxCourses",
+      "title": "Программы на карточках",
+      "description": "Две карточки курсов под практикумом «60 секунд в роли инженера ИБ» на главной.",
+      "template": "course",
+      "pages": [
+        "index.html"
+      ],
+      "items": [
+        {
+          "id": "course-vipnet",
+          "tag": "Курс",
+          "title": "Защищённые каналы связи на ViPNet",
+          "text": "Криптографические протоколы, построение VPN и разбор реальных схем защиты каналов.",
+          "meta": "32 ак. часа · онлайн",
+          "linkHref": "/grants",
+          "visible": true
+        },
+        {
+          "id": "course-forensics",
+          "tag": "Практикум",
+          "title": "Анализ логов и реагирование на инциденты",
+          "text": "SSH, веб-логи, DNS и Windows Event Log: как находить атаку в шуме событий.",
+          "meta": "16 ак. часов · практика",
+          "linkHref": "/grants",
+          "visible": true
+        }
+      ],
+      "visible": true
+    },
+    "constructorFaq": {
+      "id": "constructorFaq",
+      "title": "Вопросы и ответы конструктора",
+      "description": "Аккордеон внизу страницы «Конструктор обучения».",
+      "template": "faq",
+      "pages": [
+        "constructor"
+      ],
+      "items": [
+        {
+          "id": "constructor-faq-1",
+          "question": "Как формируется дорожная карта?",
+          "answer": "Конструктор сопоставляет выбранные регуляторы с ролями и подбирает программы Академии, которые закрывают требования. Каждая программа получает квартал, число мест и стоимость — получается план на 12 месяцев из четырёх этапов.",
+          "visible": true
+        },
+        {
+          "id": "constructor-faq-2",
+          "question": "Насколько точен предварительный расчёт?",
+          "answer": "Цены и часы — витринные ориентиры Академии на 2026 год. Итоговая смета фиксируется в договоре после согласования состава групп, формата и дат. Скидка за объём уже учтена в расчёте.",
+          "visible": true
+        },
+        {
+          "id": "constructor-faq-3",
+          "question": "Можно ли оплатить обучение по кварталам?",
+          "answer": "Да. Бюджет делится на четыре платежа по 25% — по одному на каждый квартал. Это удобно, если бюджет закладывается на год и требует защиты перед финансовым блоком.",
+          "visible": true
+        },
+        {
+          "id": "constructor-faq-4",
+          "question": "Что делать, если сотрудников больше, чем в расчёте?",
+          "answer": "Измените численность на шаге «Команда»: смета пересчитается мгновенно. При штате от 25 человек действует скидка 3%, от 50 — 7%, от 100 — 12%. Дополнительные роли добавляются в один клик.",
+          "visible": true
+        },
+        {
+          "id": "constructor-faq-5",
+          "question": "Куда попадает заявка и что будет с данными?",
+          "answer": "Заявка уходит в Академию вместе с конфигурацией и идентификатором брифа. Персональные данные обрабатываются по 152-ФЗ и не публикуются. PDF-бриф можно скачать сразу, не отправляя заявку.",
+          "visible": true
+        }
+      ],
+      "visible": true
     }
   },
-  "customSections": []
+  "features": {
+    "cyberSandbox": true,
+    "constructor": true,
+    "portfolio": true,
+    "careerRadar": true
+  },
+  "modules": {
+    "sandbox": {
+      "eyebrow": "Практика",
+      "title": "60 секунд в роли инженера ИБ",
+      "lead": "Сравните открытый канал с криптотуннелем, найдите дыру в правилах межсетевого экрана и получите оценку навыков. Без установки и регистрации — прямо в браузере."
+    },
+    "constructor": {
+      "eyebrow": "Конструктор обучения",
+      "title": "Соберите программу под штат и регуляторов",
+      "lead": "Отрасль, требования 152-ФЗ и 187-ФЗ, приказы ФСТЭК и ФСБ, роли и численность — и через две минуты готовы дорожная карта на год, смета и PDF-бриф для защиты бюджета.",
+      "chips": [
+        "152-ФЗ",
+        "187-ФЗ",
+        "ФСТЭК №17/21/235",
+        "ФСБ №378/66"
+      ],
+      "ctaLabel": "Собрать план за 2 минуты",
+      "ctaHref": "/constructor",
+      "ctaSecondLabel": "Дорожная карта и смета",
+      "ctaSecondHref": "/constructor#plan"
+    },
+    "portfolio": {
+      "eyebrow": "Цифровое портфолио",
+      "title": "Моё цифровое портфолио",
+      "lead": ""
+    }
+  },
+  "pages": [
+    {
+      "id": "index.html",
+      "builtIn": true,
+      "title": "Главная",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": [],
+      "path": "/",
+      "slug": "",
+      "file": "index.html"
+    },
+    {
+      "id": "grants.html",
+      "builtIn": true,
+      "title": "Гранты",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": [],
+      "path": "/grants",
+      "slug": "",
+      "file": "grants.html"
+    },
+    {
+      "id": "accelerator.html",
+      "builtIn": true,
+      "title": "Акселератор",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": [],
+      "path": "/accelerator",
+      "slug": "",
+      "file": "accelerator.html"
+    },
+    {
+      "id": "news.html",
+      "builtIn": true,
+      "title": "Новости",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": [],
+      "path": "/news",
+      "slug": "",
+      "file": "news.html"
+    },
+    {
+      "id": "about.html",
+      "builtIn": true,
+      "title": "Об академии",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": [],
+      "path": "/about",
+      "slug": "",
+      "file": "about.html"
+    },
+    {
+      "id": "contacts.html",
+      "builtIn": true,
+      "title": "Контакты",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": [],
+      "path": "/contacts",
+      "slug": "",
+      "file": "contacts.html"
+    },
+    {
+      "id": "constructor",
+      "builtIn": true,
+      "slug": "",
+      "path": "/constructor",
+      "file": "constructor/index.html",
+      "title": "Конструктор обучения",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": []
+    },
+    {
+      "id": "professions",
+      "builtIn": true,
+      "slug": "",
+      "path": "/professions",
+      "file": "professions/index.html",
+      "title": "Навигатор ролей",
+      "description": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "noindex": false,
+      "visible": true,
+      "blocks": []
+    }
+  ]
 }

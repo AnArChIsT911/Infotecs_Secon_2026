@@ -41,14 +41,12 @@ export default function Sidebar({ screen, onScreen, counts, server, onLogout }) 
           <span className="server__dot" aria-hidden="true" />
           <span>
             {server && server.online
-              ? "Локальный сервер подключён"
-              : "Статический режим: сохранение в файл"}
+              ? "Публикация доступна"
+              : "Нет связи с сервером"}
           </span>
         </div>
         <p className="sidebar__hint">
-          Локальный режим.
-          <br />
-          Не публикуйте админку в интернете.
+          Служебный раздел для сотрудников Академии.
         </p>
         <button className="sidebar__logout" type="button" onClick={onLogout}>
           Выйти

@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import { useContent, visibleItems } from "@/entities/content/model/content";
-import { NewsCard, PageHero, Section } from "@/shared/ui/index";
+import { useLocale, useT } from "@/shared/i18n";
+import { Icon } from "@/shared/ui/icons";
+import { NewsCard, PageBlocks, PageHero, Section, plural } from "@/shared/ui/index";
 
 export default function NewsPage() {
+  const t = useT();
+  const locale = useLocale();
   const { content } = useContent();
   const [filter, setFilter] = useState("all");
 
@@ -17,56 +21,74 @@ export default function NewsPage() {
 
   const activeFilter = filter === "all" || categories.some((category) => category.id === filter) ? filter : "all";
   const shown = activeFilter === "all" ? news : news.filter((item) => item.category === activeFilter);
+  const newsCount =
+    locale === "ru"
+      ? `${shown.length} ${plural(shown.length, "новость", "новости", "новостей")}`
+      : `${shown.length} ${shown.length === 1 ? "news item" : "news items"}`;
   const status =
-    shown.length === 0 ? "Новостей в этой категории нет" : `Показано новостей: ${shown.length}`;
+    shown.length === 0
+      ? t("Новостей в этой категории нет")
+      : locale === "ru"
+        ? `Показано новостей: ${shown.length}`
+        : `Showing ${shown.length} ${shown.length === 1 ? "news item" : "news items"}`;
 
   return (
     <>
       <PageHero
         variant="news"
-        breadcrumb="Новости"
+        breadcrumb={t("Новости")}
         num="04"
-        eyebrow="Новости"
-        title="Что происходит в Академии"
-        lead="Конференции и чемпионаты, партнёрства с вузами и научные проекты — всё, что важно знать участникам программы."
+        eyebrow={t("Новости")}
+        title={t("Что происходит в Академии")}
+        lead={t(
+          "Конференции и чемпионаты, партнёрства с вузами и научные проекты — всё, что важно знать участникам программы.",
+        )}
         solo
         artIcon="book"
         features={[
-          { icon: "calendar", label: "Анонсы мероприятий" },
-          { icon: "people", label: "Партнёрства с вузами" },
-          { icon: "book", label: "Научные проекты" },
-          { icon: "chart", label: "Результаты Академии" },
+          { icon: "calendar", label: t("Анонсы мероприятий") },
+          { icon: "people", label: t("Партнёрства с вузами") },
+          { icon: "book", label: t("Научные проекты") },
+          { icon: "chart", label: t("Результаты Академии") },
         ]}
       />
 
-      <Section label="news-list">
+      <Section label="news-list" className="page-news">
         <div className="section-head">
           <p className="eyebrow">
-            <span className="eyebrow__num">01</span> Лента
+            <span className="eyebrow__num">01</span> {t("Лента")}
           </p>
-          <h2 id="news-list">Все новости</h2>
+          <h2 id="news-list">{t("Все новости")}</h2>
+          <p className="section-head__lead">
+            {t(
+              "Анонсы мероприятий, партнёрства с вузами и научные проекты — выбирайте тему или смотрите всю ленту целиком.",
+            )}
+          </p>
         </div>
 
-        <div className="filter-bar" role="group" aria-label="Фильтр новостей по теме">
-          <button
-            className="filter-bar__btn"
-            type="button"
-            aria-pressed={activeFilter === "all"}
-            onClick={() => setFilter("all")}
-          >
-            Все
-          </button>
-          {categories.map((category) => (
+        <div className="news-toolbar">
+          <div className="filter-bar" role="group" aria-label={t("Фильтр новостей по теме")}>
             <button
-              key={category.id}
               className="filter-bar__btn"
               type="button"
-              aria-pressed={activeFilter === category.id}
-              onClick={() => setFilter(category.id)}
+              aria-pressed={activeFilter === "all"}
+              onClick={() => setFilter("all")}
             >
-              {category.label}
+              {t("Все")}
             </button>
-          ))}
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                className="filter-bar__btn"
+                type="button"
+                aria-pressed={activeFilter === category.id}
+                onClick={() => setFilter(category.id)}
+              >
+                {t(category.label)}
+              </button>
+            ))}
+          </div>
+          <p className="news-count">{newsCount}</p>
         </div>
 
         <p className="visually-hidden" role="status" aria-live="polite">
@@ -80,11 +102,22 @@ export default function NewsPage() {
         </div>
 
         {shown.length === 0 ? (
-          <div className="news-empty">Новостей в этой категории пока нет — выберите другую тему.</div>
+          <div className="news-empty">
+            <span className="news-empty__icon" aria-hidden="true">
+              <Icon name="search" />
+            </span>
+            <p className="news-empty__title">{t("Новостей в этой категории пока нет")}</p>
+            <p className="news-empty__text">
+              {t("Выберите другую тему — или вернитесь ко всей ленте новостей Академии.")}
+            </p>
+            <button className="btn btn--outline btn--sm" type="button" onClick={() => setFilter("all")}>
+              {t("Показать все новости")}
+            </button>
+          </div>
         ) : null}
       </Section>
 
-      <div data-cms-custom="" />
+      <PageBlocks content={content} page="news.html" />
     </>
   );
 }

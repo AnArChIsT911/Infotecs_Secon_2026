@@ -13,12 +13,20 @@
    - Чтобы находить повторную регистрацию, хранится blind index:
      HMAC-SHA256(нормализованная почта) на отдельном производном ключе.
      По нему нельзя восстановить адрес, только сравнить два адреса.
-   - Мастер-ключ в 32 байта задаётся переменной AUTH_MASTER_KEY либо
-     создаётся автоматически в файле ВНЕ проекта (по умолчанию
-     ~/.infotecs-academy/auth-master.key, права 0600). Файл данных и файл
-     ключа лежат в разных каталогах: копия data-файла без ключа бесполезна.
+   - Мастер-ключ и производные ключи приходят из lib/master-key.mjs
+     (deriveKey("auth/enc") / deriveKey("auth/index") — те же HKDF-метки,
+     что и в прежней версии хранилища, поэтому старые users.enc читаются).
    - Хранилище по умолчанию лежит в <repo>/storage/auth/ — вне публикуемой
-     папки build/, поэтому статический сервер и GitHub Pages его не отдают.
+     папки build-react/, поэтому статический сервер его не отдаёт.
+
+   Профиль аккаунта (внутри шифротекста):
+     firstName, lastName, email, phone, organization, status, program,
+     programRole, news, consent, password (scrypt-хеш), verified{email,phone},
+     passwordUpdatedAt, createdAt, career?
+
+   Обратная совместимость: старые записи без verified читаются как
+   {email: true, phone: Boolean(phone)} и не перезаписываются только ради
+   этого поля.
 
    Файл подключается только из server.mjs. В браузер он не попадает:
    статический сервер запрещает отдачу /lib/ (см. DENY_SEGMENTS).
@@ -26,9 +34,10 @@
 
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { deriveKey, getKeyInfo } from "./master-key.mjs";
+import * as authSession from "./auth-session.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..");
@@ -38,10 +47,6 @@ const DATA_DIR = path.resolve(
   process.env.AUTH_DATA_DIR || path.join(REPO_ROOT, "storage", "auth")
 );
 const DATA_FILE = path.join(DATA_DIR, "users.enc");
-const KEY_FILE = path.resolve(
-  process.env.AUTH_KEY_FILE ||
-    path.join(os.homedir(), ".infotecs-academy", "auth-master.key")
-);
 
 const STORE_FORMAT = "infotecs-academy/auth-store";
 const STORE_VERSION = 1;
@@ -68,7 +73,7 @@ export class VaultError extends Error {
   }
 }
 
-/* --------------------------------------------------------------- мастер-ключ */
+/* ------------------------------------------------------------- производные ключи */
 
 function isSameOrInside(child, parent) {
   const relative = path.relative(path.resolve(parent), path.resolve(child));
@@ -79,101 +84,38 @@ function isSameOrInside(child, parent) {
 function assertDataLocation() {
   if (isSameOrInside(DATA_DIR, PUBLIC_DIR)) {
     throw new VaultError(
-      "AUTH_DATA_DIR указывает внутрь build/: каталог публикуется статикой, так хранить нельзя.",
+      "AUTH_DATA_DIR указывает внутрь build-react/: каталог публикуется статикой, так хранить нельзя.",
       "DATA_DIR_PUBLIC",
       500
     );
   }
 }
 
-function decodeKey(raw) {
-  const text = String(raw || "").trim();
-  if (!text) return null;
-
-  if (/^hex:/i.test(text)) {
-    const hex = text.slice(4).trim();
-    if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
-    return Buffer.from(hex, "hex");
-  }
-
-  if (/^base64:/i.test(text)) {
-    const buf = Buffer.from(text.slice(7).trim().replace(/-/g, "+").replace(/_/g, "/"), "base64");
-    return buf.length === KEY_BYTES ? buf : null;
-  }
-
-  if (/^[0-9a-f]{64}$/i.test(text)) return Buffer.from(text, "hex");
-
-  const buf = Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64");
-  return buf.length === KEY_BYTES ? buf : null;
-}
-
-async function loadMasterKey() {
-  const fromEnv = process.env.AUTH_MASTER_KEY;
-  if (fromEnv && fromEnv.trim()) {
-    const key = decodeKey(fromEnv);
-    if (!key) {
-      throw new VaultError(
-        "AUTH_MASTER_KEY должен содержать 32 байта: hex (64 символа) или base64.",
-        "KEY_INVALID",
-        500
-      );
-    }
-    return { key, fromEnv: true };
-  }
-
-  let raw;
-  try {
-    raw = await fsp.readFile(KEY_FILE, "utf8");
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-
-    /* Ключ создаётся один раз и живёт отдельно от файла данных. */
-    await fsp.mkdir(path.dirname(KEY_FILE), { recursive: true, mode: 0o700 });
-    const created = crypto.randomBytes(KEY_BYTES).toString("base64") + "\n";
-    try {
-      await fsp.writeFile(KEY_FILE, created, { flag: "wx", mode: 0o600 });
-      console.log(`  ✚ создан мастер-ключ шифрования: ${KEY_FILE}`);
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error; /* параллельный запуск */
-    }
-    raw = await fsp.readFile(KEY_FILE, "utf8");
-  }
-
-  const key = decodeKey(raw);
-  if (!key) {
-    throw new VaultError(
-      `Файл ключа ${KEY_FILE} повреждён: нужны 32 байта в base64 или hex.`,
-      "KEY_INVALID",
-      500
-    );
-  }
-  return { key, fromEnv: false };
-}
-
-let cachedKeys = null;
+let cachedKeysPromise = null;
 
 async function getKeys() {
-  if (cachedKeys) return cachedKeys;
-  const { key } = await loadMasterKey();
-  const derive = (label) =>
-    Buffer.from(
-      crypto.hkdfSync(
-        "sha256",
-        key,
-        Buffer.alloc(0),
-        Buffer.from(`infotecs-academy/auth/${label}/v1`, "utf8"),
-        KEY_BYTES
-      )
-    );
-  cachedKeys = { enc: derive("enc"), idx: derive("index") };
-  return cachedKeys;
+  if (!cachedKeysPromise) {
+    cachedKeysPromise = (async () => {
+      const [enc, idx] = await Promise.all([
+        /* Метки совпадают с прежним auth-vault: иначе старый users.enc не прочитать. */
+        deriveKey("auth/enc"),
+        deriveKey("auth/index")
+      ]);
+      return { enc, idx };
+    })().catch((error) => {
+      cachedKeysPromise = null;
+      throw error;
+    });
+  }
+  return cachedKeysPromise;
 }
 
 export function getVaultInfo() {
+  const info = getKeyInfo();
   return {
     dataFile: DATA_FILE,
-    keyFile: KEY_FILE,
-    keyFromEnv: Boolean(process.env.AUTH_MASTER_KEY && process.env.AUTH_MASTER_KEY.trim()),
+    keyFile: info.keyFile,
+    keyFromEnv: info.keyFromEnv,
     insidePublicDir: isSameOrInside(DATA_DIR, PUBLIC_DIR)
   };
 }
@@ -255,12 +197,56 @@ export async function hashPassword(password) {
   };
 }
 
+/**
+ * Фиктивный хеш: при несуществующей почте authenticateUser всё равно
+ * прогоняет scrypt, чтобы время ответа не выдавало наличие аккаунта.
+ */
+let dummyHashPromise = null;
+
+function getDummyHash() {
+  if (!dummyHashPromise) {
+    dummyHashPromise = hashPassword("dummy-" + crypto.randomBytes(16).toString("hex")).catch((error) => {
+      dummyHashPromise = null;
+      throw error;
+    });
+  }
+  return dummyHashPromise;
+}
+
+/**
+ * Приводит verified к полному виду. Старые записи (до 2FA) читаются как
+ * {email: true, phone: Boolean(phone)} — почта тогда была единственным
+ * идентификатором, а телефон никто не подтверждал.
+ */
+export function normalizeVerified(profile) {
+  const source =
+    profile && typeof profile.verified === "object" && profile.verified !== null
+      ? profile.verified
+      : {};
+  const email =
+    typeof source.email === "boolean" ? source.email : true;
+  const phone =
+    typeof source.phone === "boolean" ? source.phone : Boolean(profile && profile.phone);
+  return { email, phone };
+}
+
+/** Профиль с добавленными полями по умолчанию (на диске не меняется). */
+function withDefaults(profile) {
+  return { ...profile, verified: normalizeVerified(profile) };
+}
+
+function stripPassword(profile) {
+  const { password: _hash, ...safe } = profile;
+  return safe;
+}
+
 function recordAad(id, version, index) {
   return Buffer.from(`ita.auth.user|${version}|${id}|${index}`, "utf8");
 }
 
-function sealRecord(profile, index, keys) {
-  const id = "u_" + crypto.randomBytes(12).toString("hex");
+function sealRecord(profile, index, keys, existingId) {
+  /* id сохраняем при обновлении профиля: иначе сессия пользователя «потеряет» аккаунт. */
+  const id = existingId || "u_" + crypto.randomBytes(12).toString("hex");
   const iv = crypto.randomBytes(IV_BYTES);
   const cipher = crypto.createCipheriv(CIPHER, keys.enc, iv, {
     authTagLength: TAG_BYTES
@@ -396,14 +382,28 @@ function withLock(task) {
 /* --------------------------------------------------------------------- API */
 
 /**
- * Регистрирует аккаунт. Профиль шифруется целиком, возвращается только
- * случайный id — ни почта, ни имя наружу не отдаются.
- * @param {{email:string,firstName:string,lastName:string,phone?:string,
- *          organization:string,status:string,password:string,news?:boolean}} input
+ * Регистрирует аккаунт. Пароль принимается либо открытым (`password`) —
+ * так делают тесты портфолио, либо уже готовым scrypt-хешем (`passwordHash`):
+ * регистрация с подтверждением хеширует пароль на шаге start и не хранит
+ * открытый пароль нигде, включая pending-заявку.
+ *
+ * @param {{email:string, firstName:string, lastName:string, phone?:string,
+ *          organization:string, status:string, password?:string,
+ *          passwordHash?:object, verified?:{email:boolean,phone:boolean},
+ *          program?:string, programRole?:string, news?:boolean}} input
  */
 export async function registerUser(input) {
   const keys = await getKeys();
   const index = emailIndex(input.email, keys.idx);
+
+  let password;
+  if (input.passwordHash && typeof input.passwordHash === "object") {
+    password = input.passwordHash;
+  } else if (typeof input.password === "string" && input.password) {
+    password = await hashPassword(input.password);
+  } else {
+    throw new VaultError("Не передан пароль для нового аккаунта.", "PASSWORD_REQUIRED", 422);
+  }
 
   return withLock(async () => {
     const store = await readStore();
@@ -413,7 +413,12 @@ export async function registerUser(input) {
     }
 
     const createdAt = new Date().toISOString();
-    const password = await hashPassword(input.password);
+    const verified = input.verified
+      ? {
+          email: input.verified.email === true,
+          phone: input.verified.phone === true
+        }
+      : { email: true, phone: Boolean(input.phone) };
 
     const profile = {
       firstName: input.firstName,
@@ -422,9 +427,13 @@ export async function registerUser(input) {
       phone: input.phone || "",
       organization: input.organization,
       status: input.status,
+      program: input.program || "",
+      programRole: input.programRole || "",
       news: Boolean(input.news),
       consent: { personalData: true, news: Boolean(input.news), at: createdAt },
+      verified,
       password,
+      passwordUpdatedAt: createdAt,
       createdAt
     };
 
@@ -446,34 +455,56 @@ export async function listUsers() {
   const store = await readStore();
 
   return store.records.map((record) => {
-    const { password, ...profile } = openRecord(record, keys);
-    return { id: record.id, ...profile };
+    const profile = withDefaults(openRecord(record, keys));
+    return { id: record.id, ...stripPassword(profile) };
   });
 }
 
 /**
- * Проверяет почту и пароль. Возвращает профиль без хеша пароля либо null.
- * Наружу через HTTP отдаётся только после проверки; ответ не различает
- * «нет такого адреса» и «неверный пароль».
+ * Профиль по почте — только для восстановления пароля и проверки дублей.
+ * Наружу в HTTP не отдаётся; хеш пароля из результата вырезан.
  * @param {string} email
- * @param {string} password
  */
-export async function authenticateUser(email, password) {
+export async function findUserByEmail(email) {
   const normalized = normalizeEmail(email);
-  if (!normalized || typeof password !== "string" || !password) return null;
+  if (!normalized) return null;
 
   const keys = await getKeys();
   const index = emailIndex(normalized, keys.idx);
   const store = await readStore();
   const record = store.records.find((item) => item.emailIndex === index);
-
   if (!record) return null;
 
-  const profile = openRecord(record, keys);
-  if (!(await verifyPassword(password, profile.password))) return null;
+  return { id: record.id, ...stripPassword(withDefaults(openRecord(record, keys))) };
+}
 
-  const { password: _hash, ...safe } = profile;
-  return { id: record.id, ...safe };
+/**
+ * Проверяет почту и пароль. Возвращает профиль без хеша пароля либо null.
+ * Для несуществующей почты выполняется scrypt по фиктивному хешу — время
+ * ответа такое же, как при неверном пароле (анти-энумерация).
+ * @param {string} email
+ * @param {string} password
+ */
+export async function authenticateUser(email, password) {
+  const typedPassword = typeof password === "string" ? password : "";
+  if (!typedPassword) return null;
+
+  const normalized = normalizeEmail(email);
+  const keys = await getKeys();
+  const store = await readStore();
+  const index = emailIndex(normalized, keys.idx);
+  const record = normalized ? store.records.find((item) => item.emailIndex === index) : null;
+
+  if (!record) {
+    /* Фиктивная проверка: тот же scrypt, что и для реальной записи. */
+    await verifyPassword(typedPassword.slice(0, 256), await getDummyHash());
+    return null;
+  }
+
+  const profile = withDefaults(openRecord(record, keys));
+  if (!(await verifyPassword(typedPassword, profile.password))) return null;
+
+  return { id: record.id, ...stripPassword(profile) };
 }
 
 /** Профиль по id для восстановления серверной сессии. Без хеша пароля. */
@@ -486,6 +517,172 @@ export async function getUserById(id) {
 
   if (!record) return null;
 
-  const { password: _hash, ...profile } = openRecord(record, keys);
-  return { id: record.id, ...profile };
+  return { id: record.id, ...stripPassword(withDefaults(openRecord(record, keys))) };
+}
+
+/**
+ * Меняет пароль и обновляет passwordUpdatedAt. Все живые сессии аккаунта
+ * уничтожаются (после сброса пароля старая cookie больше не действует).
+ * @param {string} id
+ * @param {string} newPassword
+ */
+export async function setUserPassword(id, newPassword) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  if (typeof newPassword !== "string" || !newPassword) {
+    throw new VaultError("Пароль не передан.", "PASSWORD_REQUIRED", 422);
+  }
+
+  const keys = await getKeys();
+  const password = await hashPassword(newPassword);
+
+  await withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    profile.password = password;
+    profile.passwordUpdatedAt = new Date().toISOString();
+    profile.verified = normalizeVerified(profile);
+
+    store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.updatedAt = profile.passwordUpdatedAt;
+    await writeStore(store);
+  });
+
+  /* Сессии живут в памяти процесса: после смены пароля их нужно сжечь. */
+  try {
+    authSession.destroySessionsForUser?.(id);
+  } catch {
+    /* Сбой в памяти не должен отменять уже сохранённый пароль. */
+  }
+
+  return true;
+}
+
+/**
+ * Сохраняет подтверждённый телефон и ставит verified.phone = true.
+ * Неподтверждённый номер в профиль не попадает: до verify он живёт только
+ * в payload челленджа.
+ * @param {string} id
+ * @param {string} phone
+ */
+export async function setUserVerifiedPhone(id, phone) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const normalizedPhone = String(phone || "").trim().replace(/\s+/g, " ");
+  if (!normalizedPhone) throw new VaultError("Телефон не передан.", "PHONE_REQUIRED", 422);
+
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    const verified = normalizeVerified(profile);
+
+    profile.phone = normalizedPhone;
+    profile.verified = { email: verified.email, phone: true };
+
+    const saved = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.records[index] = saved;
+    store.updatedAt = new Date().toISOString();
+    await writeStore(store);
+
+    return { id: record.id, ...stripPassword(withDefaults(profile)) };
+  });
+}
+
+/* ------------------------------------------------------------- радар навыков */
+
+const CAREER_ROLES = new Set(["vipnet", "soc", "pentest", "kii", "crypto"]);
+const CAREER_QUESTION_IDS = Array.from({ length: 12 }, (_, index) => `q${index + 1}`);
+
+/**
+ * Радар — не персональные данные, но принимаем только строго ожидаемую форму:
+ * 12 ответов по 0–3 и одна из пяти ролей. Так в зашифрованный профиль нельзя
+ * записать произвольный JSON.
+ */
+function sanitizeCareer(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new VaultError("Некорректный результат радара.", "CAREER_INVALID", 422);
+  }
+
+  const roleId = String(input.roleId || "");
+  if (!CAREER_ROLES.has(roleId)) {
+    throw new VaultError("Неизвестная роль радара.", "CAREER_ROLE_INVALID", 422);
+  }
+
+  if (!input.answers || typeof input.answers !== "object" || Array.isArray(input.answers)) {
+    throw new VaultError("Не найдены ответы радара.", "CAREER_ANSWERS_INVALID", 422);
+  }
+
+  const answers = {};
+  for (const questionId of CAREER_QUESTION_IDS) {
+    const value = input.answers[questionId];
+    if (!Number.isInteger(value) || value < 0 || value > 3) {
+      throw new VaultError("Ответы радара должны быть числами 0–3.", "CAREER_ANSWERS_INVALID", 422);
+    }
+    answers[questionId] = value;
+  }
+
+  const savedAt = new Date().toISOString();
+  return {
+    version: 1,
+    roleId,
+    answers,
+    savedAt,
+    updatedAt: savedAt
+  };
+}
+
+/** Удаляет сохранённый радар из зашифрованного профиля. */
+export async function deleteCareerForUser(id) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    delete profile.career;
+    delete profile.careerUpdatedAt;
+    profile.verified = normalizeVerified(profile);
+
+    store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.updatedAt = new Date().toISOString();
+    await writeStore(store);
+    return true;
+  });
+}
+
+/** Сохраняет результат радара в зашифрованный профиль пользователя. */
+export async function saveCareerForUser(id, input) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const career = sanitizeCareer(input);
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    profile.career = career;
+    profile.careerUpdatedAt = career.updatedAt;
+    profile.verified = normalizeVerified(profile);
+
+    /* id и blind index сохраняем: сессия пользователя должна остаться живой. */
+    store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.updatedAt = career.updatedAt;
+    await writeStore(store);
+    return career;
+  });
 }

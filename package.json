@@ -1,22 +1,29 @@
 {
   "name": "infotecs-academy",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "ИнфоТеКС Академия: React-версия (react-app/, сборка в build-react/) и классическая версия на чистом HTML (build/).",
+  "description": "ИнфоТеКС Академия — единый React + TypeScript сайт: публичные страницы, админка, авторизация, портфолио, кибер-песочница и конструктор обучения. Исходники в react-app/, готовая сборка в build-react/.",
   "scripts": {
     "start": "node react-app/server.mjs",
     "dev": "npm --prefix react-app run dev",
     "build": "npm --prefix react-app run build",
     "check": "npm --prefix react-app run check",
     "typecheck": "npm --prefix react-app run typecheck",
-    "start:react": "npm --prefix react-app run start",
-    "dev:react": "npm --prefix react-app run dev",
-    "build:react": "npm --prefix react-app run build",
-    "check:react": "npm --prefix react-app run check",
     "install:react": "npm --prefix react-app ci",
-    "start:classic": "node build/server.mjs",
-    "dev:classic": "node --watch build/server.mjs",
-    "check:classic": "node build/scripts/validate-content.mjs"
+    "clean": "node react-app/scripts/clean.mjs",
+    "smoke": "node react-app/scripts/smoke.mjs",
+    "verify": "npm run clean && npm run build && npm run check && npm run typecheck && npm run test && npm run smoke",
+    "portfolio": "node react-app/portfolio/cli.mjs",
+    "portfolio:demo": "node react-app/portfolio/cli.mjs demo",
+    "test": "npm --prefix react-app run test && npm run test:auth && npm run test:security",
+    "test:auth": "node --test \"react-app/tests/auth/**/*.test.mjs\"",
+    "test:security": "node --test \"react-app/tests/security/**/*.test.mjs\"",
+    "test:portfolio": "npm --prefix react-app run test:portfolio",
+    "test:sandbox": "npm --prefix react-app run test:sandbox",
+    "test:constructor": "npm --prefix react-app run test:constructor",
+    "test:career": "npm --prefix react-app run test:career",
+    "test:cms": "npm --prefix react-app run test:cms",
+    "content:migrate": "npm --prefix react-app run content:migrate"
   },
   "engines": {
     "node": ">=18"

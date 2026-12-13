@@ -1,0 +1,227 @@
+/* ============================================================================
+   FLAT POLICY — плоская графика брендбука для всего интерфейса.
+   Подключается последним (сайт и админка) и убирает то, чего нет в брендбуке:
+   стекло (backdrop-filter), свечения/тени, сильные скругления и «капсулы»
+   в слоях механик, страниц и админки.
+
+   Здесь допустим !important: это осознанная сквозная политика оформления,
+   а не точечная правка конкретного компонента.
+   ========================================================================== */
+
+/* 1. Нет стекла, свечений и размытий. */
+*,
+*::before,
+*::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+*:not(svg):not(path):not(circle):not(rect) {
+  filter: none !important;
+}
+
+/* 2. Плоские тёмные поверхности в механиках и портфолио: ровный брендовый синий.
+   Внутренние панели — на тон темнее, чтобы держать иерархию без стекла. */
+.vp-hero,
+.cs,
+.career-hero,
+.career-teaser,
+.cnstr-promo,
+.cs-section {
+  background-image: none !important;
+  background-color: var(--blue-500) !important;
+}
+
+.career-live,
+.career-hero__radar-card,
+.career-teaser__radar,
+.cnstr-promo__visual,
+.cnstr-plan__cta,
+.pf__panel--cert .pf__panel-head {
+  background-image: none !important;
+  background-color: var(--blue-700) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+}
+
+/* 3. Убираем декоративные свечения-псевдоэлементы, дуги и орбиты. */
+.vp-hero::before,
+.vp-hero::after,
+.vp-crypto::after,
+.cs::before,
+.cs::after,
+.career-hero::before,
+.career-hero::after,
+.career-hero__glow,
+.career-hero__orbit,
+.career-hero__float,
+.career-teaser::after,
+.cnstr-promo::before,
+.cnstr-promo::after,
+.pf::before,
+.pf::after,
+.footer__glow,
+.hero__glow {
+  display: none !important;
+}
+
+/* 4. Светлые поверхности механик — без «воздушных» градиентов. */
+.cnstr-section,
+.cnstr-plan,
+.career-checkup-section,
+.career-checkup-section--result,
+.cs-section {
+  background-image: none !important;
+  background-color: var(--white) !important;
+}
+
+.section--soft.cnstr-lead,
+.section--soft {
+  background-image: none !important;
+  background-color: var(--gray-50) !important;
+}
+
+/* 5. Панели-«стекло» в админке и портфолио становятся обычными карточками. */
+.vp-crypto,
+.vp-doc__verify,
+.pf__panel,
+.admin-card,
+.panel,
+.card {
+  background-image: none !important;
+}
+
+.vp-crypto,
+.pf__panel {
+  background-color: var(--white) !important;
+  border: 1px solid var(--line) !important;
+}
+
+/* 6. Теги/пилюли в слоях механик — прямоугольные. */
+.career-hero .chip,
+.career-role__chip,
+.cs-chip,
+.cs-course__tag,
+.cnstr-promo__chips .chip,
+.vp-hero .eyebrow,
+.pf__badge {
+  border-radius: var(--r-sm) !important;
+}
+
+/* 7. Кнопки механик/портфолио — без скруглений-капсул и бликов. */
+.career-hero .btn,
+.career-checkup-section .btn,
+.cs .btn,
+.cnstr-section .btn,
+.cnstr-promo .btn,
+.pf .btn,
+.vp-hero .btn {
+  border-radius: var(--r-sm) !important;
+}
+
+/* ============================== админка: плоский брендовый слой ============ */
+.admin-body,
+body.admin-body {
+  background: var(--gray-50) !important;
+  background-image: none !important;
+}
+
+.sidebar,
+.topbar {
+  background-image: none !important;
+  background-color: var(--blue-500) !important;
+  color: #ffffff;
+}
+
+.sidebar {
+  border-right: 1px solid var(--blue-700);
+}
+
+.topbar {
+  border-bottom: 1px solid var(--blue-700);
+}
+
+.admin-body .auth,
+.admin-body .auth::after {
+  background-image: none !important;
+  background-color: var(--blue-500) !important;
+}
+
+.admin-body .auth__card {
+  background: var(--white) !important;
+  border: 1px solid var(--line) !important;
+}
+
+.metric::after,
+.dirty-pill::before {
+  display: none !important;
+}
+
+.row__thumb,
+.editor,
+.confirm,
+.toast {
+  background-image: none !important;
+}
+
+.metric,
+.card,
+.panel,
+.editor,
+.confirm {
+  border: 1px solid var(--line) !important;
+}
+
+/* Секция практикума и промо конструктора: убираем остаточные декоративные
+   псевдоэлементы (сетки, дуги), которые не относятся к брендбуку. */
+.cs-section::before,
+.cs-section::after,
+.cnstr-promo__visual::before,
+.cnstr-promo__visual::after,
+.career-teaser__radar::before,
+.career-teaser__radar::after {
+  display: none !important;
+}
+
+/* 8. Текст-градиенты и «светящиеся» заголовки заменяем плоской заливкой. */
+.error-card__code,
+.error-page__code,
+.vp-hero__title-accent {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  color: var(--cyan-300) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+/* 9. Криптопанель сертификата — плоская тёмная панель, а не белое стекло. */
+.vp-crypto {
+  background-color: var(--blue-700) !important;
+  border: 1px solid var(--blue-700) !important;
+  color: #ffffff !important;
+}
+
+.vp-crypto * {
+  color: #ffffff !important;
+}
+
+.vp-crypto a,
+.vp-crypto .vp-crypto__link {
+  color: var(--cyan-300) !important;
+}
+
+/* 10. Псевдоэлементы-дуги на 404 и в портфолио не нужны в плоской графике. */
+.error-card::before,
+.error-card::after {
+  display: none !important;
+}
+
+/* 11. Eyebrow и теги всегда без капсул, даже если компонентный слой их задал. */
+.eyebrow,
+.eyebrow__num {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}

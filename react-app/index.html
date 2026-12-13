@@ -7,7 +7,7 @@
     <meta name="description" content="__PAGE_DESCRIPTION__" />
     <link rel="canonical" href="__PAGE_CANONICAL__" />
     <!--app-head-->
-    <meta name="theme-color" content="#032a68" />
+    <meta name="theme-color" content="#05275a" />
     <meta name="format-detection" content="telephone=no" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ИнфоТеКС Академия" />
@@ -19,12 +19,37 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       document.documentElement.classList.replace("no-js", "js");
+      /* Пользовательские настройки применяем до первой отрисовки: тема
+         (слабовидящая версия), новогодний период и язык не должны мигать. */
+      (function () {
+        var root = document.documentElement;
+        try {
+          var raw = window.localStorage.getItem("infotecs-academy.preferences");
+          var prefs = raw ? JSON.parse(raw) : {};
+          var month = new Date().getMonth();
+          var season = month === 11 || month === 0;
+          var newYear = season && (prefs.newYear === false ? false : true);
+          var a11y = Boolean(prefs.a11y);
+          var size = prefs.a11ySize === "l" || prefs.a11ySize === "xl" ? prefs.a11ySize : "m";
+          var locale = prefs.locale === "en" ? "en" : "ru";
+          root.lang = locale;
+          root.dataset.locale = locale;
+          root.dataset.a11ySize = size;
+          root.classList.toggle("a11y-mode", a11y);
+          root.classList.toggle("new-year", newYear);
+          root.classList.toggle("lang-en", locale === "en");
+          var theme = document.querySelector('meta[name="theme-color"]');
+          if (theme && a11y) theme.setAttribute("content", "#000000");
+        } catch (error) {
+          /* Настройки недоступны — работаем со значениями по умолчанию. */
+        }
+      })();
       window.__revealGuard = setTimeout(function () {
         document.documentElement.classList.add("no-reveal");
       }, 2500);
     </script>
   </head>
-  <body class="min-h-screen bg-[#f6fbff]">
+  <body class="min-h-screen">
     <div id="root"><!--app-html--></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>

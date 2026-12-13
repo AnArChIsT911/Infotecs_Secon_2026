@@ -1,0 +1,672 @@
+/* ============================================================================
+   Пользовательские настройки отображения.
+
+   Подключается последним (после flat.css), потому что версия для
+   слабовидящих осознанно перекрывает палитру и типографику сайта.
+   Здесь три независимых слоя:
+
+   1. контролы в шапке — язык, версия для слабовидящих, новогодняя тема;
+   2. новогодняя тема `html.new-year` — снегопад и сезонные акценты;
+   3. версия для слабовидящих `html.a11y-mode` — чёрно-жёлтая контрастная
+      тема, крупный шрифт, отключённые изображения и анимации.
+   ========================================================================== */
+
+/* --------------------------------------------------- контролы в шапке */
+.site-header .nav {
+  margin-left: auto;
+}
+
+/* Служебная полоса над шапкой: переключатели не отнимают место
+   у навигации, поэтому английские пункты меню не переносятся. */
+.display-bar {
+  background: var(--gray-50);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.display-bar__inner {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding-block: 0.25rem;
+}
+
+.display-bar__inner--greeting {
+  justify-content: space-between;
+}
+
+.display-bar__greeting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--blue-700);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.display-bar__greeting svg {
+  width: 15px;
+  height: 15px;
+  color: var(--cyan-600);
+}
+
+@media (max-width: 780px) {
+  .display-bar__greeting {
+    display: none;
+  }
+
+  .display-bar__inner,
+  .display-bar__inner--greeting {
+    justify-content: flex-end;
+  }
+}
+
+.site-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: 0.35rem;
+  flex-shrink: 0;
+}
+
+.lang-switch {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+
+.lang-switch__btn {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--ff-base);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.lang-switch__btn + .lang-switch__btn {
+  border-left: 1px solid var(--line);
+}
+
+.lang-switch__btn:hover {
+  color: var(--blue-700);
+}
+
+.lang-switch__btn.is-active {
+  background: var(--blue-500);
+  color: #ffffff;
+}
+
+.lang-switch__btn.is-active:hover {
+  color: #ffffff;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 30px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--white);
+  color: var(--text-muted);
+  font-family: var(--ff-base);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.tool-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.tool-btn:hover {
+  border-color: var(--blue-300);
+  color: var(--blue-700);
+}
+
+.tool-btn.is-active {
+  border-color: var(--blue-500);
+  background: var(--blue-100);
+  color: var(--blue-700);
+}
+
+.tool-btn--snow.is-active {
+  border-color: var(--cyan-600);
+  background: var(--cyan-100);
+  color: var(--cyan-700);
+}
+
+/* На узких экранах оставляем только иконки — подписи доступны
+   через aria-label и title. */
+@media (max-width: 780px) {
+  .tool-btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .tool-btn {
+    min-width: 32px;
+    justify-content: center;
+    padding: 0 0.4rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .site-tools {
+    gap: 0.25rem;
+    margin-left: 0.15rem;
+  }
+
+  .lang-switch__btn {
+    min-width: 29px;
+    height: 28px;
+  }
+
+  .tool-btn {
+    min-width: 29px;
+    height: 28px;
+    padding: 0 0.3rem;
+  }
+
+  .lang-switch,
+  .tool-btn {
+    border-radius: var(--r-xs);
+  }
+}
+
+/* ------------------------------------------- панель версии для слабовидящих */
+.a11y-bar {
+  position: relative;
+  z-index: 120;
+  background: #000000;
+  color: #ffdf00;
+  border-bottom: 2px solid #ffdf00;
+  font-family: var(--ff-base);
+}
+
+.a11y-bar__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  min-height: 52px;
+  padding-block: 0.45rem;
+}
+
+.a11y-bar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #ffdf00;
+}
+
+.a11y-bar__badge {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #ffdf00;
+  border-radius: 2px;
+  font-family: var(--ff-head);
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.a11y-bar__sizes {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
+.a11y-bar__sizes-label {
+  margin-right: 0.15rem;
+}
+
+.a11y-bar__size {
+  min-width: 36px;
+  height: 32px;
+  padding: 0 0.4rem;
+  border: 1px solid #ffdf00;
+  border-radius: 2px;
+  background: #000000;
+  color: #ffdf00;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.a11y-bar__size:hover,
+.a11y-bar__size.is-active {
+  background: #ffdf00;
+  color: #000000;
+}
+
+.a11y-bar__exit {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #ffdf00;
+  border-radius: 2px;
+  background: #ffdf00;
+  color: #000000;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.a11y-bar__exit:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+/* --------------------------------------------------- плашка про язык */
+.cs-locale-fallback {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  margin-bottom: var(--space-6);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--r-lg);
+  background: var(--blue-50);
+}
+
+.cs-locale-fallback__title {
+  margin: 0;
+  color: var(--blue-700);
+  font-family: var(--ff-head);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.cs-locale-fallback__text {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.locale-notice {
+  background: var(--blue-100);
+  border-bottom: 1px solid var(--brand-line);
+  color: var(--blue-900);
+}
+
+.locale-notice__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.65rem;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.locale-notice__action {
+  flex-shrink: 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--blue-500);
+  border-radius: var(--r-sm);
+  background: var(--blue-500);
+  color: #ffffff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.locale-notice__action:hover {
+  background: var(--blue-700);
+  border-color: var(--blue-700);
+}
+
+@media (max-width: 640px) {
+  .locale-notice__inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+}
+
+/* ------------------------------------------------------ новогодняя тема */
+.new-year-decor {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.new-year-decor__snow {
+  position: absolute;
+  inset: 0;
+}
+
+.snowflake {
+  position: absolute;
+  top: -8vh;
+  display: block;
+  color: var(--cyan-600);
+  font-family: "Segoe UI Symbol", "Montserrat", sans-serif;
+  line-height: 1;
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 40px), 110vh, 0) rotate(360deg);
+  }
+}
+
+/* Снежная полоса-гирлянда по нижней кромке шапки. */
+html.new-year .site-header {
+  border-bottom: 3px solid var(--cyan-600);
+}
+
+html.new-year .site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -11px;
+  height: 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='10' viewBox='0 0 22 10'%3E%3Cg fill='none' stroke='%23009fc0' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M11 1v8M7.2 3l7.6 4M14.8 3l-7.6 4'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 22px 10px;
+  pointer-events: none;
+}
+
+/* Снежные акценты в подвале и на тёмных панелях. */
+html.new-year .site-footer {
+  border-top: 3px solid var(--cyan-600);
+}
+
+html.new-year .cta-panel,
+html.new-year .section--dark,
+html.new-year .hero {
+  --ny-snow-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.14' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M16 8v16M9.1 12l13.8 8M22.9 12l-13.8 8'/%3E%3Cpath d='M48 40v16M41.1 44l13.8 8M54.9 44l-13.8 8'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: var(--ny-snow-pattern);
+  background-repeat: repeat;
+}
+
+html.new-year .a11y-bar {
+  border-bottom-color: #ffdf00;
+}
+
+/* Уважаем уменьшенные анимации: снегопад отключается, акценты остаются. */
+@media (prefers-reduced-motion: reduce) {
+  .snowflake {
+    display: none;
+  }
+}
+
+html.a11y-mode .new-year-decor {
+  display: none !important;
+}
+
+/* -------------------------------------------- версия для слабовидящих */
+html.a11y-mode {
+  font-size: 19px;
+  background: #000000 !important;
+  scroll-padding-top: calc(var(--header-h) + 16px);
+}
+
+html.a11y-mode[data-a11y-size="l"] {
+  font-size: 21px;
+}
+
+html.a11y-mode[data-a11y-size="xl"] {
+  font-size: 24px;
+}
+
+html.a11y-mode body,
+html.a11y-mode body * {
+  color: #ffdf00 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+html.a11y-mode body {
+  background: #000000 !important;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+/* Все поверхности — чёрные, разделители — жёлтые. */
+html.a11y-mode *,
+html.a11y-mode *::before,
+html.a11y-mode *::after {
+  background-color: transparent !important;
+  border-color: #ffdf00 !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+html.a11y-mode .site-header,
+html.a11y-mode .site-header.is-scrolled,
+html.a11y-mode .site-footer,
+html.a11y-mode .nav,
+html.a11y-mode .a11y-bar,
+html.a11y-mode .locale-notice {
+  background-color: #000000 !important;
+}
+
+/* Заголовки крупнее и без декоративных шрифтовых эффектов. */
+html.a11y-mode h1,
+html.a11y-mode h2,
+html.a11y-mode h3,
+html.a11y-mode h4 {
+  color: #ffdf00 !important;
+  font-family: var(--ff-base);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+html.a11y-mode h1 {
+  font-size: 2.1em;
+}
+
+html.a11y-mode h2 {
+  font-size: 1.6em;
+}
+
+html.a11y-mode a {
+  color: #ffdf00 !important;
+  text-decoration: underline !important;
+  text-underline-offset: 0.18em;
+}
+
+html.a11y-mode a:hover {
+  color: #000000 !important;
+  background-color: #ffdf00 !important;
+}
+
+/* Кнопки и поля: жёлтая рамка, инверсия при наведении и фокусе. */
+html.a11y-mode .btn,
+html.a11y-mode button,
+html.a11y-mode input,
+html.a11y-mode select,
+html.a11y-mode textarea,
+html.a11y-mode summary,
+html.a11y-mode .lang-switch,
+html.a11y-mode .tool-btn {
+  background-color: #000000 !important;
+  border: 2px solid #ffdf00 !important;
+  border-radius: 2px !important;
+  color: #ffdf00 !important;
+}
+
+html.a11y-mode .btn:hover,
+html.a11y-mode button:hover,
+html.a11y-mode .nav__link:hover,
+html.a11y-mode .nav__link[aria-current="page"] {
+  background-color: #ffdf00 !important;
+  color: #000000 !important;
+}
+
+html.a11y-mode .nav__link {
+  border: 0 !important;
+  background-color: transparent !important;
+  text-decoration: underline !important;
+}
+
+html.a11y-mode .lang-switch__btn.is-active,
+html.a11y-mode .tool-btn.is-active,
+html.a11y-mode .a11y-bar__size.is-active {
+  background-color: #ffdf00 !important;
+  color: #000000 !important;
+}
+
+/* Активные кнопки: иконка и подпись тоже чёрные, иначе жёлтое на жёлтом. */
+html.a11y-mode .lang-switch__btn.is-active *,
+html.a11y-mode .tool-btn.is-active *,
+html.a11y-mode .a11y-bar__size.is-active *,
+html.a11y-mode .btn:hover *,
+html.a11y-mode button:hover *,
+html.a11y-mode .nav__link[aria-current="page"] * {
+  color: #000000 !important;
+}
+
+html.a11y-mode :where(a, button, summary, [tabindex]):focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Изображения по правилам версии для слабовидящих не показываем. */
+html.a11y-mode img,
+html.a11y-mode picture,
+html.a11y-mode video,
+html.a11y-mode canvas,
+html.a11y-mode iframe,
+html.a11y-mode .notes,
+html.a11y-mode .hero-art,
+html.a11y-mode .page-art {
+  display: none !important;
+}
+
+/* Декоративные подписи-номера не мешают чтению. */
+html.a11y-mode .eyebrow,
+html.a11y-mode .stat__value {
+  color: #ffdf00 !important;
+  font-family: var(--ff-base);
+  font-weight: 700;
+}
+
+html.a11y-mode .skip-link {
+  background: #ffdf00 !important;
+  color: #000000 !important;
+}
+
+/* Бургер рисуется полосками-фоном — в контрастной теме они должны быть видны. */
+html.a11y-mode .burger span {
+  background-color: #ffdf00 !important;
+}
+
+html.a11y-mode .burger[aria-expanded="true"] span {
+  background-color: #ffdf00 !important;
+}
+
+/* Сезонный декор в контрастной версии не нужен: он мешает чтению. */
+html.a11y-mode .site-header::after,
+html.a11y-mode .display-bar__greeting {
+  display: none !important;
+}
+
+html.a11y-mode .site-header,
+html.a11y-mode .site-footer {
+  border-top-color: #ffdf00 !important;
+  border-bottom-color: #ffdf00 !important;
+}
+
+/* Логотип оставляем, но в белом исполнении: чёрно-жёлтая тема. */
+html.a11y-mode .brand-wordmark__logo {
+  display: block !important;
+  filter: brightness(0) invert(1) !important;
+}
+
+/* Одна колонка и меньше воздуха: без иллюстраций страница не должна пустовать. */
+html.a11y-mode .hero__inner,
+html.a11y-mode .page-hero__inner,
+html.a11y-mode .split,
+html.a11y-mode .footer__top,
+html.a11y-mode .footer__cols {
+  display: block !important;
+}
+
+html.a11y-mode .hero {
+  padding-block: 2rem !important;
+}
+
+html.a11y-mode .hero__content,
+html.a11y-mode .page-hero__content {
+  max-width: none !important;
+}
+
+html.a11y-mode .display-bar {
+  border-bottom-color: #ffdf00 !important;
+}
+
+/* Крупный шрифт не помещается в три колонки: в контрастной версии
+   шапка складывается в две строки без наложений. */
+@media (min-width: 1081px) {
+  html.a11y-mode .site-header__inner {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem 1.25rem;
+    padding-block: 0.5rem;
+  }
+
+  html.a11y-mode .site-header .nav {
+    display: flex !important;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-left: 0 !important;
+  }
+
+  html.a11y-mode .site-header .nav__list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.35rem 0.9rem;
+  }
+
+  html.a11y-mode .site-header .nav__cta {
+    margin-left: auto;
+  }
+}

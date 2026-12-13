@@ -17,6 +17,9 @@ export default function Topbar({ screen, dirty, busy, onPublish, menuOpen, onMen
       >
         <AdminIcon name="burger" />
       </button>
+      <span className="topbar__icon" aria-hidden="true">
+        <AdminIcon name={meta.icon} />
+      </span>
       <div className="topbar__titles">
         <h1 className="topbar__title">{meta.label}</h1>
         <p className="topbar__subtitle">{meta.subtitle}</p>

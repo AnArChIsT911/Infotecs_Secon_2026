@@ -1,17 +1,29 @@
 /**
- * Регистрация участника. Повторяет build/auth-module/register.html и логику
- * auth.js: три группы полей, индикатор надёжности пароля, согласия и
- * POST /api/auth/register с payload в snake_case.
+ * Регистрация участника: профиль, пароль и выбор канала подтверждения (почта
+ * или звонок), затем код из 6 цифр. Аккаунт создаётся только после verify —
+ * сервер возвращает профиль и открывает сессию (контракт 3.1).
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/shared/ui/icons";
-import { OFFLINE_MESSAGE, getSession, register } from "@/features/auth/api";
+import {
+  OFFLINE_MESSAGE,
+  getSession,
+  mergeChallenge,
+  registerResend,
+  registerStart,
+  registerVerify,
+  setSessionUser,
+  toChallenge,
+  type OtpChannel,
+  type OtpChallenge,
+} from "@/features/auth/api";
+import { ROLE_BY_ID, type RoleId } from "@/entities/career/model/career";
+import { useT } from "@/shared/i18n";
 import {
   AuthSuccess,
   CheckField,
-  DemoNote,
   FormAlert,
   PasswordField,
   SelectField,
@@ -19,11 +31,22 @@ import {
   fieldError,
   focusField,
 } from "@/features/auth/ui/fields";
+import {
+  ChannelChoice,
+  DevCodeNote,
+  OtpField,
+  OtpTarget,
+  ResendButton,
+  challengeErrorText,
+} from "@/features/auth/ui/otp";
 
 const PERKS = [
-  "Подача заявок на гранты и в акселератор онлайн",
-  "Статус рассмотрения и замечания экспертов",
-  "Документы и договоры по проекту в одном месте",
+  {
+    icon: "graduation",
+    text: "Подача заявок на гранты и в акселератор онлайн",
+  },
+  { icon: "chart", text: "Статус рассмотрения и замечания экспертов" },
+  { icon: "doc", text: "Документы и договоры по проекту в одном месте" },
 ];
 
 const FLOW = [
@@ -72,7 +95,13 @@ const FIELD_IDS = {
 };
 
 export default function RegisterPage() {
+  const t = useT();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const intent = (searchParams.get("intent") || "").trim().slice(0, 160);
+  const roleParam = searchParams.get("role") || "";
+  const intentRole = roleParam && roleParam in ROLE_BY_ID ? ROLE_BY_ID[roleParam as RoleId] : null;
+  const [mounted, setMounted] = useState(false);
   const [values, setValues] = useState<any>({
     first_name: "",
     last_name: "",
@@ -88,8 +117,21 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<any>({});
   const [alert, setAlert] = useState("");
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"form" | "code">("form");
+  const [channel, setChannel] = useState<OtpChannel>("email");
+  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendStatus, setResendStatus] = useState("");
   const [success, setSuccess] = useState(false);
-  const successTitle = useRef(null);
+  const successTitle = useRef<any>(null);
+
+  /* Баннер из навигатора ролей показываем только после монтирования:
+     статическая страница собрана без query-параметров. */
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   /* Уже вошли — регистрация не нужна. */
   useEffect(() => {
@@ -111,8 +153,8 @@ export default function RegisterPage() {
     return () => window.clearTimeout(timer);
   }, [success, navigate]);
 
-  const applyError = (name, message) => {
-    setErrors((prev) => {
+  const applyError = (name: string, message: string) => {
+    setErrors((prev: any) => {
       const next = { ...prev };
       if (message) next[name] = message;
       else delete next[name];
@@ -120,8 +162,8 @@ export default function RegisterPage() {
     });
   };
 
-  const validateField = (name, vals) => {
-    const rule = RULES[name];
+  const validateField = (name: string, vals: any) => {
+    const rule = RULES[name as keyof typeof RULES];
     if (!rule) return "";
     return fieldError(rule.rule, vals[name], {
       required: rule.required,
@@ -130,8 +172,8 @@ export default function RegisterPage() {
     });
   };
 
-  const validateAll = (vals) => {
-    const next = {};
+  const validateAll = (vals: any) => {
+    const next: Record<string, string> = {};
     Object.keys(RULES).forEach((name) => {
       const message = validateField(name, vals);
       if (message) next[name] = message;
@@ -139,7 +181,7 @@ export default function RegisterPage() {
     return next;
   };
 
-  const handleChange = (event) => {
+  const handleChange = (event: any) => {
     const { name, value: rawValue, type, checked, tagName } = event.target;
     const value = type === "checkbox" ? checked : rawValue;
     const nextValues = { ...values, [name]: value };
@@ -154,27 +196,36 @@ export default function RegisterPage() {
     if (name === "password" && errors.password_confirm) {
       applyError("password_confirm", validateField("password_confirm", nextValues));
     }
+
+    /* Канал «звонок» без валидного телефона недоступен — мягко возвращаем почту. */
+    if (name === "phone" && channel === "phone") {
+      if (!String(value || "").trim() || fieldError("phone", value)) setChannel("email");
+    }
   };
 
-  const handleBlur = (event) => {
+  const handleBlur = (event: any) => {
     const { name } = event.target;
-    if (!RULES[name]) return;
+    if (!(name in RULES)) return;
     applyError(name, validateField(name, values));
   };
 
-  const handleSubmit = async (event) => {
+  /* -------------------------------------------------- шаг 1: профиль */
+  const handleSubmit = async (event: any) => {
     event.preventDefault();
     if (busy) return;
 
     setAlert("");
 
     const nextErrors = validateAll(values);
+    if (channel === "phone" && !String(values.phone || "").trim()) {
+      nextErrors.phone = "Для звонка нужен номер телефона.";
+    }
     setErrors(nextErrors);
 
     const firstInvalid = Object.keys(RULES).find((name) => nextErrors[name]);
     if (firstInvalid) {
       setAlert("Проверьте поля, отмеченные красным.");
-      focusField(FIELD_IDS[firstInvalid]);
+      focusField(FIELD_IDS[firstInvalid as keyof typeof FIELD_IDS]);
       return;
     }
 
@@ -182,7 +233,7 @@ export default function RegisterPage() {
 
     let result;
     try {
-      result = await register({
+      result = await registerStart({
         first_name: values.first_name.trim(),
         last_name: values.last_name.trim(),
         email: values.email.trim(),
@@ -192,6 +243,9 @@ export default function RegisterPage() {
         password: values.password,
         agree: values.agree === true,
         news: values.news === true,
+        program: intent || "",
+        program_role: intentRole?.id || "",
+        channel,
       });
     } catch {
       setBusy(false);
@@ -201,9 +255,30 @@ export default function RegisterPage() {
 
     setBusy(false);
 
-    if (result.status === 201 || result.status === 200) {
-      setValues((prev) => ({ ...prev, password: "", password_confirm: "" }));
+    /* Совместимость со старым сервером: сессия выдавалась сразу. */
+    if (
+      (result.status === 201 || result.status === 200) &&
+      result.data &&
+      result.data.user &&
+      !result.data.challengeId
+    ) {
+      setSessionUser(result.data.user);
       setSuccess(true);
+      return;
+    }
+
+    if (result.status === 201 || (result.status === 200 && result.data && result.data.pending)) {
+      const nextChallenge = toChallenge(result.data);
+      if (!nextChallenge) {
+        setAlert("Сервер не вернул параметры подтверждения. Попробуйте ещё раз.");
+        return;
+      }
+      setChallenge(nextChallenge);
+      setChannel(nextChallenge.method);
+      setCode("");
+      setCodeError("");
+      setResendStatus("");
+      setStep("code");
       return;
     }
 
@@ -219,9 +294,9 @@ export default function RegisterPage() {
     if (result.status === 422) {
       const details = Array.isArray(data.details) ? data.details : [];
       if (details.length) {
-        setErrors((prev) => {
+        setErrors((prev: any) => {
           const next = { ...prev };
-          details.forEach((item) => {
+          details.forEach((item: any) => {
             if (item && item.field) {
               next[item.field] = item.message || "Проверьте поле.";
             }
@@ -230,15 +305,18 @@ export default function RegisterPage() {
         });
       }
       setAlert(
-        typeof data.error === "string" && data.error
-          ? data.error
-          : "Проверьте поля формы."
+        typeof data.error === "string" && data.error ? data.error : "Проверьте поля формы."
       );
       return;
     }
 
     if (result.status === 429) {
       setAlert("Слишком много попыток. Попробуйте через несколько минут.");
+      return;
+    }
+
+    if (result.status === 403) {
+      setAlert("Запрос отклонён. Обновите страницу и попробуйте ещё раз.");
       return;
     }
 
@@ -254,42 +332,129 @@ export default function RegisterPage() {
     );
   };
 
+  /* --------------------------------------------------- шаг 2: код */
+  const handleVerify = async (event: any) => {
+    event.preventDefault();
+    if (busy || !challenge) return;
+
+    setCodeError("");
+    setAlert("");
+
+    const message = fieldError("code", code);
+    if (message) {
+      setCodeError(message);
+      focusField("reg-code");
+      return;
+    }
+
+    setBusy(true);
+
+    let result;
+    try {
+      result = await registerVerify(challenge.challengeId, code);
+    } catch {
+      setBusy(false);
+      setCodeError(OFFLINE_MESSAGE);
+      return;
+    }
+
+    setBusy(false);
+
+    if (result.status === 200 && result.data && result.data.user) {
+      setSessionUser(result.data.user);
+      setValues((prev: any) => ({ ...prev, password: "", password_confirm: "" }));
+      setSuccess(true);
+      return;
+    }
+
+    const text = challengeErrorText(result, t);
+    if (text) {
+      setCodeError(text);
+      return;
+    }
+
+    if (result.status === 403) {
+      setCodeError("Запрос отклонён. Обновите страницу и попробуйте ещё раз.");
+      return;
+    }
+
+    setCodeError(OFFLINE_MESSAGE);
+  };
+
+  const handleResend = async () => {
+    if (!challenge || resendBusy) return;
+    setResendBusy(true);
+    setResendStatus("");
+    setCodeError("");
+
+    let result;
+    try {
+      result = await registerResend(challenge.challengeId);
+    } catch {
+      setResendBusy(false);
+      setResendStatus(OFFLINE_MESSAGE);
+      return;
+    }
+
+    setResendBusy(false);
+    setCode("");
+
+    if (result.status === 200) {
+      setChallenge((prev) => mergeChallenge(prev, result.data));
+      setResendStatus("Код отправлен повторно.");
+      return;
+    }
+
+    if (result.status === 410) {
+      resetStep();
+      return;
+    }
+
+    setResendStatus(challengeErrorText(result, t) || OFFLINE_MESSAGE);
+  };
+
+  const resetStep = () => {
+    setStep("form");
+    setChallenge(null);
+    setCode("");
+    setCodeError("");
+    setAlert("");
+    setResendStatus("");
+  };
+
   return (
-    <div className="container auth__inner">
-      <aside className="auth__aside" aria-labelledby="aside-title">
+    <div className="container auth__inner auth__inner--register">
+      <aside className="auth__aside auth__aside--register" aria-labelledby="aside-title">
         <div className="auth__aside-head">
           <p className="eyebrow">
-            <span className="eyebrow__num">01</span> Аккаунт участника
+            <span className="eyebrow__num">02</span> {t("Аккаунт участника")}
           </p>
           <h2 className="auth__aside-title" id="aside-title">
-            Один аккаунт — все программы Академии
+            {t("Один аккаунт — все программы Академии")}
           </h2>
           <p className="auth__aside-lead">
-            Стажировки, гранты до 1 000 000 ₽ и акселератор: заявки, статусы и документы
-            — в одном личном кабинете.
+            {t("Стажировки, гранты до 1 000 000 ₽ и акселератор: заявки, статусы и документы — в одном личном кабинете.")}
           </p>
         </div>
 
         <ul className="auth__perks">
-          {PERKS.map((text) => (
-            <li key={text}>
+          {PERKS.map((perk) => (
+            <li key={perk.text}>
               <span className="auth__perk-icon" aria-hidden="true">
-                <Icon name="check" strokeWidth={2} />
+                <Icon name={perk.icon} strokeWidth={1.7} />
               </span>
-              <span>{text}</span>
+              <span>{t(perk.text)}</span>
             </li>
           ))}
         </ul>
 
         <div className="auth__flow">
-          <p className="auth__flow-title">Как проходит заявка</p>
+          <p className="auth__flow-title">{t("Как проходит заявка")}</p>
           <ol className="auth__flow-list">
             {FLOW.map((text, index) => (
               <li key={text}>
-                <span className="auth__flow-num">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <span>{text}</span>
+                <span className="auth__flow-num">{String(index + 1).padStart(2, "0")}</span>
+                <span>{t(text)}</span>
               </li>
             ))}
           </ol>
@@ -298,199 +463,291 @@ export default function RegisterPage() {
         <ul className="auth__stats">
           {STATS.map(([value, label]) => (
             <li key={label}>
-              <b>{value}</b>
-              <span>{label}</span>
+              <b>{t(value)}</b>
+              <span>{t(label)}</span>
             </li>
           ))}
         </ul>
 
         <p className="auth__aside-foot">
-          Нужна помощь? <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a>
+          {t("Нужна помощь?")} <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a>
         </p>
       </aside>
 
-      <section className="auth__card" aria-labelledby="auth-title">
+      <section className="auth__card auth__card--register" aria-labelledby="auth-title">
         <div className="auth__head">
-          <p className="eyebrow">Регистрация</p>
+          <p className="eyebrow">{t("Регистрация")}</p>
           <h1 className="auth__title" id="auth-title">
-            Создайте аккаунт участника
+            {step === "form" ? t("Создайте аккаунт участника") : t("Подтвердите аккаунт")}
           </h1>
           <p className="auth__lead">
-            Заполните профиль — он понадобится для заявок на гранты, в акселератор и на
-            стажировку.
+            {step === "form"
+              ? t("Заполните профиль — он понадобится для заявок на гранты, в акселератор и на стажировку.")
+              : t("Введите код из 6 цифр, который мы отправили. Аккаунт создаётся после подтверждения.")}
           </p>
         </div>
 
-        <nav className="auth-switch" aria-label="Вход или регистрация">
-          <Link to="/auth/login">Вход</Link>
-          <Link to="/auth/register" aria-current="page">
-            Регистрация
-          </Link>
-        </nav>
-
-        <form className="form" noValidate onSubmit={handleSubmit} hidden={success}>
-          <FormAlert message={alert} />
-
-          <fieldset className="form__group">
-            <legend className="form__legend">Учётные данные</legend>
-            <div className="form__row form__row--2">
-              <TextField
-                id="reg-first"
-                name="first_name"
-                label="Имя"
-                autoComplete="given-name"
-                placeholder="Анна"
-                required
-                value={values.first_name}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                error={errors.first_name}
-              />
-              <TextField
-                id="reg-last"
-                name="last_name"
-                label="Фамилия"
-                autoComplete="family-name"
-                placeholder="Иванова"
-                required
-                value={values.last_name}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                error={errors.last_name}
-              />
-            </div>
-
-            <div className="form__row form__row--2">
-              <TextField
-                id="reg-email"
-                name="email"
-                label="Электронная почта"
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-                placeholder="name@university.ru"
-                required
-                value={values.email}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                error={errors.email}
-              />
-              <TextField
-                id="reg-phone"
-                name="phone"
-                label="Телефон"
-                type="tel"
-                autoComplete="tel"
-                inputMode="tel"
-                placeholder="+7 (900) 000-00-00"
-                value={values.phone}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                error={errors.phone}
-              />
-            </div>
-          </fieldset>
-
-          <fieldset className="form__group">
-            <legend className="form__legend">Учёба или работа</legend>
-            <div className="form__row form__row--2">
-              <TextField
-                id="reg-org"
-                name="organization"
-                label="Вуз или организация"
-                autoComplete="organization"
-                placeholder="МГТУ им. Н. Э. Баумана"
-                required
-                value={values.organization}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                error={errors.organization}
-              />
-              <SelectField
-                id="reg-status"
-                name="status"
-                label="Статус участника"
-                placeholder="Выберите статус"
-                required
-                options={STATUS_OPTIONS}
-                value={values.status}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                error={errors.status}
-              />
-            </div>
-          </fieldset>
-
-          <fieldset className="form__group">
-            <legend className="form__legend">Пароль</legend>
-            <PasswordField
-              id="reg-password"
-              name="password"
-              label="Пароль"
-              autoComplete="new-password"
-              required
-              strength
-              value={values.password}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              error={errors.password}
-            />
-            <PasswordField
-              id="reg-password2"
-              name="password_confirm"
-              label="Повторите пароль"
-              autoComplete="new-password"
-              required
-              value={values.password_confirm}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              error={errors.password_confirm}
-            />
-          </fieldset>
-
-          <div className="form__consents">
-            <CheckField
-              id="reg-agree"
-              name="agree"
-              required
-              checked={values.agree}
-              onChange={handleChange}
-              error={errors.agree}
-            >
-              Согласен на <Link to="/privacy">обработку персональных данных</Link> и
-              принимаю условия участия в программах Академии.
-            </CheckField>
-
-            <div className="field field--check">
-              <label className="check">
-                <input
-                  id="reg-news"
-                  name="news"
-                  type="checkbox"
-                  checked={values.news}
-                  onChange={handleChange}
-                />
-                <span className="check__text">
-                  Хочу получать новости Академии — не чаще раза в месяц.
-                </span>
-              </label>
+        {mounted && intent ? (
+          <div className="auth-intent" role="status">
+            <span className="auth-intent__icon" aria-hidden="true">
+              <Icon name="compass" />
+            </span>
+            <div>
+              <b>{t("Заявка из навигатора ролей")}</b>
+              <p>{intent}</p>
+              {intentRole ? (
+                <small>
+                  {t("Роль:")} {intentRole.title}
+                </small>
+              ) : null}
             </div>
           </div>
+        ) : null}
 
-          <button
-            className={"btn btn--accent btn--lg btn--block" + (busy ? " is-loading" : "")}
-            type="submit"
-            disabled={busy}
-            aria-busy={busy ? "true" : undefined}
-          >
-            <span>Создать аккаунт</span>
-            <Icon name="arrow" strokeWidth={1.8} />
-          </button>
+        {step === "form" ? (
+          <>
+            <nav className="auth-switch" aria-label={t("Вход или регистрация")}>
+              <Link to="/auth/login">{t("Вход")}</Link>
+              <Link to="/auth/register" aria-current="page">
+                {t("Регистрация")}
+              </Link>
+            </nav>
 
-          <p className="form__foot">
-            Уже есть аккаунт? <Link to="/auth/login">Войти</Link>
-          </p>
-        </form>
+            <form className="form auth-form" noValidate onSubmit={handleSubmit} hidden={success}>
+              <FormAlert message={alert} />
+
+              <fieldset className="form__group">
+                <legend className="form__legend">
+                  <span className="form__legend-num">01</span> {t("Личные данные")}
+                </legend>
+                <div className="form__row form__row--2">
+                  <TextField
+                    id="reg-first"
+                    name="first_name"
+                    label="Имя"
+                    autoComplete="given-name"
+                    placeholder="Анна"
+                    required
+                    value={values.first_name}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.first_name}
+                  />
+                  <TextField
+                    id="reg-last"
+                    name="last_name"
+                    label="Фамилия"
+                    autoComplete="family-name"
+                    placeholder="Иванова"
+                    required
+                    value={values.last_name}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.last_name}
+                  />
+                </div>
+
+                <div className="form__row form__row--2">
+                  <TextField
+                    id="reg-email"
+                    name="email"
+                    label="Электронная почта"
+                    type="email"
+                    autoComplete="email"
+                    inputMode="email"
+                    placeholder="name@university.ru"
+                    required
+                    value={values.email}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.email}
+                  />
+                  <TextField
+                    id="reg-phone"
+                    name="phone"
+                    label="Телефон"
+                    type="tel"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    placeholder="+7 (900) 000-00-00"
+                    value={values.phone}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.phone}
+                  />
+                </div>
+              </fieldset>
+
+              <fieldset className="form__group">
+                <legend className="form__legend">
+                  <span className="form__legend-num">02</span> {t("Учёба или работа")}
+                </legend>
+                <div className="form__row form__row--2">
+                  <TextField
+                    id="reg-org"
+                    name="organization"
+                    label="Вуз или организация"
+                    autoComplete="organization"
+                    placeholder="МГТУ им. Н. Э. Баумана"
+                    required
+                    value={values.organization}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.organization}
+                  />
+                  <SelectField
+                    id="reg-status"
+                    name="status"
+                    label="Статус участника"
+                    placeholder="Выберите статус"
+                    required
+                    options={STATUS_OPTIONS}
+                    value={values.status}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.status}
+                  />
+                </div>
+              </fieldset>
+
+              <fieldset className="form__group">
+                <legend className="form__legend">
+                  <span className="form__legend-num">03</span> {t("Пароль")}
+                </legend>
+                <div className="form__row form__row--2 auth-form__passwords">
+                  <PasswordField
+                    id="reg-password"
+                    name="password"
+                    label="Пароль"
+                    autoComplete="new-password"
+                    required
+                    strength
+                    value={values.password}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.password}
+                  />
+                  <PasswordField
+                    id="reg-password2"
+                    name="password_confirm"
+                    label="Повторите пароль"
+                    autoComplete="new-password"
+                    required
+                    value={values.password_confirm}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    error={errors.password_confirm}
+                  />
+                </div>
+              </fieldset>
+
+              <fieldset className="form__group">
+                <legend className="form__legend">
+                  <span className="form__legend-num">04</span> {t("Подтверждение аккаунта")}
+                </legend>
+                <ChannelChoice
+                  value={channel}
+                  onChange={setChannel}
+                  phoneAvailable={
+                    Boolean(String(values.phone || "").trim()) &&
+                    !fieldError("phone", values.phone)
+                  }
+                />
+                <p className="field__hint">
+                  {t("Код придёт на выбранный канал. Изменить его можно до отправки кода.")}
+                </p>
+              </fieldset>
+
+              <div className="form__consents">
+                <CheckField
+                  id="reg-agree"
+                  name="agree"
+                  required
+                  checked={values.agree}
+                  onChange={handleChange}
+                  error={errors.agree}
+                >
+                  {t("Согласен на")}{" "}
+                  <Link to="/privacy">{t("обработку персональных данных")}</Link>{" "}
+                  {t("и принимаю условия участия в программах Академии.")}
+                </CheckField>
+
+                <div className="field field--check">
+                  <label className="check">
+                    <input
+                      id="reg-news"
+                      name="news"
+                      type="checkbox"
+                      checked={values.news}
+                      onChange={handleChange}
+                    />
+                    <span className="check__text">
+                      {t("Хочу получать новости Академии — не чаще раза в месяц.")}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <button
+                className={"btn btn--accent btn--lg btn--block auth-submit" + (busy ? " is-loading" : "")}
+                type="submit"
+                disabled={busy}
+                aria-busy={busy ? "true" : undefined}
+              >
+                <span>{t("Продолжить")}</span>
+                <Icon name="arrow" strokeWidth={1.8} />
+              </button>
+
+              <p className="form__foot">
+                {t("Уже есть аккаунт?")} <Link to="/auth/login">{t("Войти")}</Link>
+              </p>
+            </form>
+          </>
+        ) : (
+          <form className="form auth-form auth-otp" noValidate onSubmit={handleVerify} hidden={success}>
+            <div className="auth-otp__head">
+              <button className="auth-back auth-otp__back" type="button" onClick={resetStep}>
+                <Icon name="arrowLeft" strokeWidth={1.8} />
+                {t("Изменить данные")}
+              </button>
+              <span className="auth-step">{t("Шаг 2 из 2")}</span>
+            </div>
+
+            <OtpTarget challenge={challenge} />
+
+            <FormAlert message={alert} />
+
+            <OtpField
+              id="reg-code"
+              value={code}
+              onChange={(next) => {
+                setCode(next);
+                if (codeError) setCodeError("");
+              }}
+              error={codeError}
+              disabled={busy}
+            />
+
+            <DevCodeNote code={challenge ? challenge.devCode : undefined} />
+
+            <button
+              className={"btn btn--accent btn--lg btn--block auth-submit" + (busy ? " is-loading" : "")}
+              type="submit"
+              disabled={busy}
+              aria-busy={busy ? "true" : undefined}
+            >
+              <span>{t("Подтвердить")}</span>
+              <Icon name="check" strokeWidth={2} />
+            </button>
+
+            <div className="auth-otp__actions">
+              <ResendButton challenge={challenge} onResend={() => void handleResend()} busy={resendBusy} />
+              <p className="auth-otp__status" role="status">
+                {t(resendStatus)}
+              </p>
+            </div>
+          </form>
+        )}
 
         <AuthSuccess
           visible={success}
@@ -499,28 +756,23 @@ export default function RegisterPage() {
           actions={
             <>
               <Link className="btn btn--brand" to="/auth/cabinet">
-                Открыть личный кабинет
+                {t("Открыть личный кабинет")}
               </Link>
               <Link className="btn btn--outline" to="/">
-                На главную
+                {t("На главную")}
               </Link>
             </>
           }
           note={
             <>
-              Выйти можно в личном кабинете. Вопросы —{" "}
+              {t("Выйти можно в личном кабинете. Вопросы —")}{" "}
               <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a>.
             </>
           }
         >
-          Профиль зашифрован и сохранён на сервере. Вы вошли — личный кабинет откроется
-          автоматически, регистрироваться заново не нужно.
+          Канал подтверждён, профиль сохранён. Вы вошли — личный кабинет откроется
+          автоматически.
         </AuthSuccess>
-
-        <DemoNote>
-          Данные формы уходят на сервер и шифруются (AES-256-GCM); в браузере профиль
-          не хранится. Локально регистрация работает через <code>npm start</code>.
-        </DemoNote>
       </section>
     </div>
   );

@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { PageHero, Section, SectionHead } from "@/shared/ui/index";
+import { useT } from "@/shared/i18n";
+import { Icon } from "@/shared/ui/icons";
+import { LinkArrow, PageBlocks, PageHero, Section, SectionHead } from "@/shared/ui/index";
 
 const CITIES = [
   {
@@ -47,42 +49,44 @@ const EMAILS = [
 ];
 
 function ContactCard({ city }) {
+  const t = useT();
   return (
     <div className="contact-card">
       <div className="contact-card__head">
-        <h3 className="contact-card__city">{city.city}</h3>
+        <div className="contact-card__title-row">
+          <h3 className="contact-card__city">{t(city.city)}</h3>
+          <span className="chip chip--brand">{t("Офис")}</span>
+        </div>
         <address className="contact-card__address">
-          {city.address}
+          {t(city.address)}
           <br />
-          <span className="mono-xs">{city.note}</span>
+          <span className="mono-xs">{t(city.note)}</span>
         </address>
       </div>
       <dl className="contact-rows">
         <div className="contact-row">
-          <dt>Телефон офиса</dt>
+          <dt>{t("Телефон офиса")}</dt>
           <dd>{city.phone ? <a href={city.phone.href}>{city.phone.label}</a> : "—"}</dd>
         </div>
         <div className="contact-row">
-          <dt>Единый контакт-центр</dt>
+          <dt>{t("Единый контакт-центр")}</dt>
           <dd>
             <a href="tel:+74957376192">+7 (495) 737-6192</a>,{" "}
             <a href="tel:88002500260">8 800 250-0-260</a>
           </dd>
         </div>
-        {EMAILS.map((email) => (
-          <div className="contact-row contact-row--small" key={email.email}>
-            <dt>{email.label}</dt>
-            <dd>
-              <a href={email.href}>{email.email}</a>
-            </dd>
-          </div>
-        ))}
       </dl>
+      <div className="contact-card__foot">
+        <LinkArrow href="mailto:academy@infotecs.ru" icon="mail">
+          {t("Написать в Академию")}
+        </LinkArrow>
+      </div>
     </div>
   );
 }
 
 function CityTabs() {
+  const t = useT();
   const [active, setActive] = useState(0);
   const tabRefs = useRef([]);
 
@@ -107,7 +111,7 @@ function CityTabs() {
   return (
     <div className="contact-layout">
       <div>
-        <div className="tabs" role="tablist" aria-label="Города присутствия">
+        <div className="tabs" role="tablist" aria-label={t("Города присутствия")}>
           {CITIES.map((city, index) => (
             <button
               key={city.id}
@@ -124,7 +128,7 @@ function CityTabs() {
               onClick={() => select(index, false)}
               onKeyDown={(event) => onKeyDown(event, index)}
             >
-              {city.city}
+              {t(city.city)}
             </button>
           ))}
         </div>
@@ -140,23 +144,41 @@ function CityTabs() {
             <ContactCard city={city} />
           </div>
         ))}
+
+        <div className="contact-note reveal">
+          <span className="contact-note__icon" aria-hidden="true">
+            <Icon name="shield" />
+          </span>
+          <div>
+            <h3 className="contact-note__title">{t("Пропуск в офис")}</h3>
+            <p>
+              {t("Для визита в московский офис заранее закажите пропуск: письмо с ФИО и телефоном на academy@infotecs.ru, тема — «Пропуск». При себе нужно иметь паспорт.")}
+            </p>
+            <LinkArrow href="mailto:academy@infotecs.ru" icon="mail">
+              {t("Заказать пропуск")}
+            </LinkArrow>
+          </div>
+        </div>
       </div>
 
       <aside className="contact-aside reveal">
-        <h3>Единый контакт-центр</h3>
-        <p>С 8:00 до 18:00 по рабочим дням, звонок по России бесплатный.</p>
+        <p className="contact-aside__eyebrow">{t("На связи")}</p>
+        <h3>{t("Единый контакт-центр")}</h3>
+        <p>{t("С 8:00 до 18:00 по рабочим дням, звонок по России бесплатный.")}</p>
         <div className="contact-aside__list">
           <a href="tel:+74957376192">+7 (495) 737-6192</a>
           <a href="tel:88002500260">8 800 250-0-260</a>
-          <a href="mailto:academy@infotecs.ru">academy@infotecs.ru</a>
         </div>
-        <hr className="hr-dark" />
-        <p>
-          Для визита в московский офис заранее закажите пропуск: письмо с ФИО и телефоном на
-          academy@infotecs.ru, тема — «Пропуск». При себе нужно иметь паспорт.
-        </p>
-        <a className="btn btn--brand" href="mailto:academy@infotecs.ru">
-          Написать в Академию
+        <div className="contact-aside__emails">
+          {EMAILS.map((email) => (
+            <a href={email.href} key={email.email}>
+              <span>{t(email.label)}</span>
+              {email.email}
+            </a>
+          ))}
+        </div>
+        <a className="btn btn--accent" href="mailto:academy@infotecs.ru">
+          {t("Написать в Академию")}
         </a>
       </aside>
     </div>
@@ -164,75 +186,73 @@ function CityTabs() {
 }
 
 export default function ContactsPage() {
+  const t = useT();
   return (
     <>
       <PageHero
         variant="contacts"
-        breadcrumb="Контакты"
+        breadcrumb={t("Контакты")}
         num="06"
-        eyebrow="Контакты"
-        title="Свяжитесь с Академией"
-        lead="Офисы «ИнфоТеКС» работают в пяти городах. По общим вопросам программы звоните в единый контакт-центр или пишите на почту Академии."
+        eyebrow={t("Контакты")}
+        title={t("Свяжитесь с Академией")}
+        lead={t("Офисы «ИнфоТеКС» работают в пяти городах. По общим вопросам программы звоните в единый контакт-центр или пишите на почту Академии.")}
         solo
         artIcon="mail"
         features={[
-          { icon: "mail", label: "Почта Академии" },
-          { icon: "clock", label: "Пн–Пт, 8:00–18:00" },
-          { icon: "people", label: "Пять городов" },
-          { icon: "shield", label: "Пропуск по заявке" },
+          { icon: "mail", label: t("Почта Академии") },
+          { icon: "clock", label: t("Пн–Пт, 8:00–18:00") },
+          { icon: "people", label: t("Пять городов") },
+          { icon: "shield", label: t("Пропуск по заявке") },
         ]}
       />
 
-      <Section label="cities-title">
-        <SectionHead num="01" eyebrow="Офисы" title="Выберите город" titleId="cities-title" />
+      <Section label="cities-title" className="contacts-offices">
+        <SectionHead
+          num="01"
+          eyebrow={t("Офисы")}
+          title={t("Выберите город")}
+          titleId="cities-title"
+        />
         <CityTabs />
       </Section>
 
-      <Section soft narrow label="route-title">
+      <Section soft narrow label="route-title" className="contacts-route">
         <SectionHead
           num="02"
-          eyebrow="Как добраться"
-          title="Москва, Технопарк «Отрадное»"
+          eyebrow={t("Как добраться")}
+          title={t("Москва, Технопарк «Отрадное»")}
           titleId="route-title"
-          lead="Корпус с оранжевыми колоннами, 9 этаж, ресепшн."
+          lead={t("Корпус с оранжевыми колоннами, 9 этаж, ресепшн.")}
         />
         <div className="accordion">
           <details className="accordion__item reveal" open>
-            <summary className="accordion__summary">На общественном транспорте</summary>
+            <summary className="accordion__summary">{t("На общественном транспорте")}</summary>
             <div className="accordion__body">
               <p>
-                Выйдите на станции метро «Отрадное», выход № 6 (последний вагон из центра). Пройдите
-                300 метров по улице Хачатуряна, поверните на улицу Отрадная и идите ещё 150 метров. За
-                шлагбаумом «Технопарк Отрадное» через 100 метров будет бюро пропусков — предъявите
-                паспорт и получите гостевой пропуск.
+                {t("Выйдите на станции метро «Отрадное», выход № 6 (последний вагон из центра). Пройдите 300 метров по улице Хачатуряна, поверните на улицу Отрадная и идите ещё 150 метров. За шлагбаумом «Технопарк Отрадное» через 100 метров будет бюро пропусков — предъявите паспорт и получите гостевой пропуск.")}
               </p>
             </div>
           </details>
           <details className="accordion__item reveal">
-            <summary className="accordion__summary">На автомобиле</summary>
+            <summary className="accordion__summary">{t("На автомобиле")}</summary>
             <div className="accordion__body">
               <p>
-                На такси машина остановится у шлагбаума перед въездом в Технопарк. Если вы за рулём,
-                заранее закажите пропуск и укажите в письме номер автомобиля в формате а111аа777 —
-                тогда можно заехать на гостевую парковку. Парковка — справа после стены с граффити.
+                {t("На такси машина остановится у шлагбаума перед въездом в Технопарк. Если вы за рулём, заранее закажите пропуск и укажите в письме номер автомобиля в формате а111аа777 — тогда можно заехать на гостевую парковку. Парковка — справа после стены с граффити.")}
               </p>
             </div>
           </details>
           <details className="accordion__item reveal">
-            <summary className="accordion__summary">Пропуск и документы</summary>
+            <summary className="accordion__summary">{t("Пропуск и документы")}</summary>
             <div className="accordion__body">
               <p>
-                Перед визитом напишите на academy@infotecs.ru письмо с указанием ФИО и контактного
-                телефона, в теме письма укажите «Пропуск». На территории Технопарка обязательно иметь
-                при себе паспорт или другой документ, удостоверяющий личность.
+                {t("Перед визитом напишите на academy@infotecs.ru письмо с указанием ФИО и контактного телефона, в теме письма укажите «Пропуск». На территории Технопарка обязательно иметь при себе паспорт или другой документ, удостоверяющий личность.")}
               </p>
             </div>
           </details>
         </div>
       </Section>
 
-      <div data-cms-custom="" />
+      <PageBlocks page="contacts.html" />
     </>
   );
 }
-

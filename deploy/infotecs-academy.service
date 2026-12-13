@@ -1,0 +1,70 @@
+# ============================================================================
+#  ИнфоТеКС Академия — systemd-юнит Node-сервера (без Docker).
+#
+#  Установка:
+#    sudo cp deploy/infotecs-academy.service /etc/systemd/system/
+#    sudo systemctl daemon-reload
+#    sudo systemctl enable --now infotecs-academy
+#
+#  Файлы:
+#    /opt/infotecs-academy/          — репозиторий (git clone/rsync)
+#    /etc/infotecs-academy.env       — переменные окружения, 0600, root:root
+#    пользователь infotecs           — владелец storage/ и react-app/.data
+#
+#  Обновление: npm --prefix react-app ci && npm run build && systemctl restart
+# ============================================================================
+[Unit]
+Description=ИнфоТеКС Академия — сайт и API (Node.js)
+Documentation=file:///opt/infotecs-academy/docs/DEPLOY.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=infotecs
+Group=infotecs
+WorkingDirectory=/opt/infotecs-academy
+
+# Все секреты — в файле EnvironmentFile с правами 0600.
+EnvironmentFile=/etc/infotecs-academy.env
+Environment=NODE_ENV=production
+Environment=PORT=8080
+Environment=HOST=127.0.0.1
+Environment=REACT_DIST=/opt/infotecs-academy/build-react
+# Если AUTH_MASTER_KEY не задан в EnvironmentFile, ключ создаётся здесь —
+# на постоянном каталоге данных (иначе ProtectHome=read-only помешает).
+Environment=AUTH_KEY_FILE=/opt/infotecs-academy/storage/auth-master.key
+
+ExecStart=/usr/bin/node /opt/infotecs-academy/react-app/server.mjs
+
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+LimitNOFILE=65535
+
+# Права создаваемых файлов: данные не должны читаться другими пользователями.
+UMask=0077
+
+# Базовое ужесточение: процесс не получает новых привилегий и не пишет вне
+# каталогов данных.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# Сервер пишет зашифрованные данные, бэкапы и опубликованный content.json
+# (в сборку и исходник react-app/content.json) — эти пути должны быть доступны
+# на запись, иначе публикация из админки упадёт с EROFS.
+ReadWritePaths=/opt/infotecs-academy/storage \
+               /opt/infotecs-academy/react-app/.data \
+               /opt/infotecs-academy/build-react \
+               /opt/infotecs-academy/react-app/content.json
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

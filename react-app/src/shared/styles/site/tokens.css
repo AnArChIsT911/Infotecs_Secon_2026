@@ -1,43 +1,58 @@
-/* ============================================================================
-   InfoteCS Academy — design tokens (redesign 2026)
-   Visual language taken from the reference mockups: royal-blue gradients,
-   luminous cyan arcs, glass surfaces, pill-shaped controls and soft glow.
-   Layering stays the same: primitives -> semantic roles. Components use
-   semantic tokens only, so a brand change is still a one-file edit.
+﻿/* ============================================================================
+   Академия ИнфоТеКС — дизайн-токены 2026 (плоская графика по брендбуку)
 
-   Legacy primitive names (navy-*, teal-*, blue-*, coral-*) are kept as
-   aliases: the auth module and the admin panel use them directly.
+   Строго по brendbook.md:
+     Основные:  #1961ac — синий, #009fc0 — бирюзовый, #8871b1 — сиреневый,
+                #d2db5c — лаймовый.
+     Дополнительные: #64c2c8 — светлая бирюза, #36a9e1 — голубой.
+   Типографика: Tektur — заголовки и акценты, Montserrat — основной текст.
+
+   Принципы: плоские заливки, тонкие рамки, никакого стекла (backdrop-filter),
+   свечений и «капсул» — радиусы небольшие и одинаковые для группы элементов.
+   Оттенки брендового синего/бирюзы добавлены только для состояний (hover,
+   активные ссылки), нейтрали — для текста и линий.
    ========================================================================== */
 
 :root {
   /* ---------------------------------------------------------------- colours */
-  /* Deep blues — dark surfaces and the "royal" gradient family */
-  --navy-950: #04132c;
-  --navy-900: #051a3d;
-  --navy-800: #072a63;
-  --navy-700: #0c3577;
-  --navy-600: #1c3a66;
-  --navy-500: #4d6386;
-  --navy-400: #7d90ad;
+  /* Брендовый синий (primary 1) и его оттенки для состояний */
+  --blue-900: #0d3b6b;
+  --blue-800: #103f74;
+  --blue-700: #14508f;
+  --blue-600: #17589a;
+  --blue-500: #1961ac; /* основной цвет бренда */
+  --blue-400: #3a7dbf;
+  --blue-300: #7aa6d2;
+  --blue-200: #b9cfe6;
+  --blue-100: #e8f1f9;
+  --blue-50: #f2f7fc;
 
-  /* Blues — secondary brand, gradient support */
-  --blue-800: #0a3178;
-  --blue-700: #0d4292;
-  --blue-600: #1053ad;
-  --blue-500: #1366c4;
-  --blue-400: #2f8ade;
+  /* Бирюзовый (primary 2), голубой и светлая бирюза (secondary) */
+  --cyan-700: #007a93;
+  --cyan-600: #009fc0; /* брендовый бирюзовый */
+  --cyan-500: #12a9c8;
+  --cyan-400: #36a9e1; /* брендовый голубой */
+  --cyan-300: #64c2c8; /* светлая бирюза */
+  --cyan-200: #a7dde1;
+  --cyan-100: #dff1f4;
+  --cyan-50: #f0f8fa;
 
-  /* Cyans — primary accent, glows, underlines. Aliased as teal-* for legacy. */
-  --teal-700: #0a7fa5;
-  --teal-600: #0e9cc4;
-  --teal-500: #22c0e4;
-  --teal-400: #4dd6f2;
-  --teal-300: #7fe6fa;
-  --teal-200: #b6f0fb;
-  --teal-100: #dff7fe;
-  --teal-050: #f0fbfe;
+  /* Сиреневый и лаймовый — только акценты (полосы, маркеры, теги) */
+  --lime-500: #d2db5c;
+  --lime-100: #f4f6d9;
+  --violet-500: #8871b1;
+  --violet-100: #ece8f4;
 
-  /* Corals — validation and destructive states only (kept accessible) */
+  /* Нейтрали */
+  --white: #ffffff;
+  --gray-50: #f5f7fa;
+  --gray-100: #eef2f6;
+  --gray-200: #e3e9f0;
+  --gray-300: #d3dde7;
+  --gray-400: #b6c4d2;
+  --gray-500: #8b9cae;
+
+  /* Ошибки/удаление */
   --coral-700: #8c261c;
   --coral-600: #a02c20;
   --coral-500: #c0392b;
@@ -45,67 +60,82 @@
   --coral-200: #f3c9c4;
   --coral-050: #fbeae7;
 
-  /* Neutrals — cool greys with a blue tint */
-  --white: #ffffff;
-  --gray-050: #f2f7fc;
-  --gray-100: #e9f2fc;
-  --gray-200: #dce9f9;
-  --gray-300: #cfdff1;
-  --gray-400: #b3c6dd;
+  /* Алиасы для legacy-слоёв, механик и админки */
+  --navy-950: var(--blue-900);
+  --navy-900: var(--blue-800);
+  --navy-800: var(--blue-700);
+  --navy-700: var(--blue-600);
+  --navy-600: var(--blue-500);
+  --navy-500: #5b7186;
+  --navy-400: #93a6b8;
+  --teal-700: var(--cyan-700);
+  --teal-600: var(--cyan-600);
+  --teal-500: var(--cyan-500);
+  --teal-400: var(--cyan-400);
+  --teal-300: var(--cyan-300);
+  --teal-200: var(--cyan-200);
+  --teal-100: var(--cyan-100);
+  --teal-050: var(--cyan-50);
 
   /* ------------------------------------------------------------ semantics */
-  /* Surfaces */
-  --bg: var(--gray-050);
+  /* Поверхности */
+  --bg: var(--gray-50);
   --surface: var(--white);
   --surface-2: var(--gray-100);
   --surface-3: var(--gray-200);
-  --surface-dark: var(--navy-800);
-  --surface-dark-2: var(--blue-800);
+  --surface-dark: var(--blue-500);
+  --surface-dark-2: var(--blue-700);
 
-  /* Text (all pairs verified against WCAG AA on white / on deep blue) */
-  --text: #0f2a52;                    /* 12.6:1 on white                   */
-  --text-strong: #071d3d;             /* 15.6:1 on white                   */
-  --text-muted: #4d6386;              /* 5.7:1 on white                    */
+  /* Текст: контраст проверен на белом и на синем. */
+  --text: #16283c;
+  --text-strong: #0e1c2b;
+  --text-muted: #56687c;
   --text-invert: var(--white);
-  --text-invert-muted: #b9d3f0;       /* 7.1:1 on navy-800                 */
+  --text-invert-muted: #d7e7f5;
 
-  /* Lines */
+  /* Линии */
   --line: var(--gray-300);
-  --line-soft: #e3eefa;
+  --line-soft: #e3eaf1;
   --line-strong: var(--gray-400);
-  --line-dark: rgba(150, 215, 255, 0.2);
-  --line-dark-strong: rgba(160, 222, 255, 0.4);
+  --line-dark: rgba(255, 255, 255, 0.28);
+  --line-dark-strong: rgba(255, 255, 255, 0.46);
 
-  /* Brand / interactive */
-  --brand: var(--teal-500);           /* decorative fills, glows           */
-  --brand-strong: var(--teal-700);    /* text and links, 5.0:1 on white    */
-  --brand-soft: var(--teal-100);
-  --brand-line: var(--teal-200);
-  --link: var(--blue-600);            /* 6.1:1 on white                    */
-  --focus-ring: #1a9ade;              /* 3.4:1 on white, visible on dark   */
+  /* Бренд / интерактив */
+  --brand: var(--blue-500);
+  --brand-strong: var(--blue-700);
+  --brand-soft: var(--blue-100);
+  --brand-line: #c3d8ea;
+  --brand-cyan: var(--cyan-600);
+  --link: var(--blue-500);
+  --focus-ring: var(--cyan-600);
+  --accent: var(--cyan-600);
+  --accent-strong: var(--cyan-700);
+  --accent-soft: var(--cyan-50);
 
-  /* Primary action gradient — dark enough at every stop for white text */
-  --btn-grad: linear-gradient(118deg, #0a4d9b 0%, #0f62b3 46%, #0d72bd 100%);
-  --btn-grad-hover: linear-gradient(118deg, #0b56ab 0%, #106cc2 46%, #0f80cc 100%);
-  --glow: 0 14px 32px -14px rgba(12, 96, 186, 0.7),
-    0 2px 8px rgba(8, 44, 100, 0.18);
-  --glow-cyan: 0 18px 44px -18px rgba(24, 170, 220, 0.55);
+  /* Кнопки — плоские заливки брендового синего */
+  --btn-grad: var(--blue-500);
+  --btn-grad-hover: var(--blue-700);
+  --btn-grad-shadow: none;
+  --glow: none;
+  --glow-cyan: none;
 
-  /* Validation accent (coral family, unchanged semantics) */
-  --accent: var(--coral-500);
-  --accent-strong: var(--coral-600);
-  --accent-soft: var(--coral-050);
+  /* Тёмные поверхности — ровный брендовый синий */
+  --hero-grad: var(--blue-500);
+  --hero-glow-1: none;
+  --hero-glow-2: none;
+  --panel-grad: var(--white);
+  --dark-panel-grad: var(--blue-700);
 
-  /* ----------------------------------------------------------------- radii */
-  --r-xs: 8px;
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-xl: 26px;
-  --r-2xl: 32px;
-  --r-pill: 999px;
+  /* ---------------------------------------------------------------- радиусы */
+  --r-xs: 2px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 12px;
+  --r-2xl: 12px;
+  --r-pill: 4px; /* «капсулы» выключены: теги и кнопки — прямоугольные */
 
-  /* --------------------------------------------------------------- spacing */
+  /* --------------------------------------------------------------- отступы */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -118,16 +148,17 @@
   --space-12: 5rem;
   --space-16: 7rem;
 
-  --gutter: clamp(1rem, 3.6vw, 2.75rem);
-  --section-y: clamp(3.5rem, 7vw, 6rem);
+  --gutter: clamp(1.15rem, 3.6vw, 2.75rem);
+  --section-y: clamp(3.25rem, 5.5vw, 5rem);
   --container: 1240px;
-  --container-narrow: 860px;
+  --container-narrow: 900px;
 
-  /* ---------------------------------------------------------- typography */
-  --ff-base: "Manrope", "Inter", "PT Root UI", "Segoe UI", Roboto,
+  /* ---------------------------------------------------------- типографика */
+  --ff-head: "Tektur", "Montserrat", "Arial Narrow", system-ui, sans-serif;
+  --ff-base: "Montserrat", "Inter", "PT Root UI", "Segoe UI", Roboto,
     -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-  --ff-mono: "Roboto Mono", "Anonymous Pro", ui-monospace, SFMono-Regular,
-    Consolas, "Liberation Mono", monospace;
+  --ff-mono: "Roboto Mono", ui-monospace, SFMono-Regular, Consolas, "Liberation Mono",
+    monospace;
 
   --fs-xs: 0.75rem;                                    /* 12 */
   --fs-sm: 0.875rem;                                   /* 14 */
@@ -135,38 +166,43 @@
   --fs-md: 1.125rem;                                   /* 18 */
   --fs-lg: 1.25rem;                                    /* 20 */
   --fs-xl: 1.5rem;                                     /* 24 */
-  --fs-2xl: clamp(1.7rem, 1.35rem + 1.4vw, 2.35rem);   /* 27–38 */
-  --fs-3xl: clamp(1.9rem, 1.4rem + 2.4vw, 3rem);       /* 30–48 */
-  --fs-hero: clamp(2.1rem, 1.15rem + 3.6vw, 3.6rem);   /* 34–58 */
+  --fs-2xl: clamp(1.6rem, 1.2rem + 1.5vw, 2.3rem);     /* 26–37 */
+  --fs-3xl: clamp(1.8rem, 1.2rem + 2.2vw, 2.9rem);     /* 29–46 */
+  --fs-hero: clamp(2.2rem, 1.15rem + 3.8vw, 3.9rem);   /* 35–62 */
 
-  --lh-tight: 1.06;
-  --lh-heading: 1.16;
+  --lh-tight: 1.04;
+  --lh-heading: 1.12;
   --lh-base: 1.62;
 
-  --tracking-tight: -0.025em;
-  --tracking-wide: 0.14em;
+  --tracking-tight: -0.01em;
+  --tracking-wide: 0.13em;
 
-  /* --------------------------------------------------- elevation / motion */
-  --shadow-1: 0 2px 6px rgba(9, 38, 84, 0.05),
-    0 14px 30px -16px rgba(9, 38, 84, 0.18);
-  --shadow-2: 0 8px 20px -8px rgba(9, 38, 84, 0.16),
-    0 30px 60px -26px rgba(9, 38, 84, 0.3);
-  --shadow-3: 0 34px 70px -34px rgba(9, 38, 84, 0.45);
-  --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  /* --------------------------------------------------- тени / движение */
+  /* Плоская графика: тени и свечения отключены, глубину дают рамки. */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+  --shadow-glass: none;
+  
+  
+  /* Текстура отключена: плоская графика. */
+  --noise: none;
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --dur-fast: 0.16s;
-  --dur: 0.26s;
-  --dur-slow: 0.5s;
+  --dur-fast: 0.14s;
+  --dur: 0.2s;
+  --dur-slow: 0.32s;
 
-  /* ------------------------------------------------------------- layout */
-  --header-h: 84px;
-  --drawer-w: min(420px, 88vw);
+  /* ------------------------------------------------------------- каркас */
+  --header-h: 76px;
+  --drawer-w: min(400px, 88vw);
 }
 
 @media (max-width: 860px) {
   :root {
-    --header-h: 68px;
+    --header-h: 64px;
+    --r-xl: 10px;
+    --r-2xl: 10px;
   }
 }
 

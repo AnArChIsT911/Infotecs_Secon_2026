@@ -1,16 +1,28 @@
 {
   "name": "infotecs-academy-react",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "ИнфоТеКС Академия — React + TypeScript, Feature-Sliced Design и Tailwind CSS, с админ-панелью и модулем авторизации.",
+  "description": "ИнфоТеКС Академия — единый React + TypeScript фронтенд (Feature-Sliced Design, Tailwind CSS) с админ-панелью, авторизацией, портфолио, кибер-песочницей, конструктором обучения и навигатором ролей.",
   "scripts": {
     "dev": "vite",
     "build": "node scripts/build.mjs",
+    "clean": "node scripts/clean.mjs",
     "start": "node server.mjs",
     "preview": "node server.mjs",
     "check": "node scripts/validate-build.mjs",
-    "typecheck": "tsc --noEmit"
+    "smoke": "node scripts/smoke.mjs",
+    "content:migrate": "node scripts/migrate-content.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:auth": "node --test \"tests/auth/**/*.test.mjs\"",
+    "test:security": "node --test \"tests/security/**/*.test.mjs\"",
+    "test:portfolio": "node --test portfolio/test/canonical.test.mjs portfolio/test/certificate.test.mjs portfolio/test/service.test.mjs portfolio/test/api.test.mjs portfolio/test/frontend-secrets.test.mjs",
+    "test:sandbox": "node --test tests/cyber-sandbox/flag.test.mjs tests/cyber-sandbox/data.test.mjs tests/cyber-sandbox/logic.test.mjs",
+    "test:constructor": "node --import ./tests/ts-hooks.mjs --test tests/constructor/catalog.test.mjs tests/constructor/format.test.mjs tests/constructor/build-plan.test.mjs tests/constructor/url-state.test.mjs tests/constructor/api.test.mjs",
+    "test:career": "node --import ./tests/ts-hooks.mjs --test tests/career/career.test.mjs tests/career/storage.test.mjs",
+    "test:cms": "node --test tests/cms/schema.test.mjs",
+    "test:preferences": "node --import ./tests/ts-hooks.mjs --test tests/preferences/preferences.test.mjs",
+    "test": "npm run test:cms && npm run test:portfolio && npm run test:sandbox && npm run test:constructor && npm run test:career && npm run test:preferences"
   },
   "dependencies": {
     "clsx": "^2.1.1",

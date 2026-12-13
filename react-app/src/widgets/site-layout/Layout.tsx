@@ -1,32 +1,57 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "@/shared/ui/icons";
-import { useContent } from "@/entities/content/model/content";
+import { featureEnabled, useContent } from "@/entities/content/model/content";
 import { usePageMeta } from "@/shared/ui/Meta";
+import { useT } from "@/shared/i18n";
 import BrandWordmark from "@/widgets/brand/BrandWordmark";
+import { PreferencesControls } from "@/shared/preferences/PreferencesControls";
+import { AccessibilityBar } from "@/shared/preferences/AccessibilityBar";
+import { NewYearDecor } from "@/shared/preferences/NewYearDecor";
+import { usePreferences } from "@/shared/preferences";
+import { useSessionUser } from "@/features/auth/useSessionUser";
 
 const NAV_ITEMS = [
   { to: "/accelerator", label: "Акселератор" },
   { to: "/grants", label: "Гранты" },
+  { to: "/professions", label: "Навигатор" },
+  { to: "/constructor", label: "Конструктор" },
   { to: "/news", label: "Новости" },
   { to: "/about", label: "Об академии" },
   { to: "/contacts", label: "Контакты" },
 ];
 
-function Logo({ onClick }: any) {
+function Logo({ onClick, variant = "color" }: any) {
+  const t = useT();
   return (
-    <Link className="logo" to="/" aria-label="ИнфоТеКС Академия — на главную" onClick={onClick}>
-      <BrandWordmark />
+    <Link
+      className="logo"
+      to="/"
+      aria-label={t("ИнфоТеКС Академия — на главную")}
+      onClick={onClick}
+    >
+      <BrandWordmark variant={variant} />
     </Link>
   );
 }
 
 function Header() {
   const location = useLocation();
+  const { content } = useContent();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const burgerRef = useRef<HTMLButtonElement | null>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
+  /* Вошедшему пользователю шапка показывает вход в кабинет, гостю — «Войти». */
+  const sessionUser = useSessionUser();
+
+  /* Функции, выключенные в админке, не должны светиться в навигации. */
+  const navItems = NAV_ITEMS.filter((item) => {
+    if (item.to === "/constructor") return featureEnabled(content, "constructor");
+    if (item.to === "/professions") return featureEnabled(content, "careerRadar");
+    return true;
+  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -88,26 +113,26 @@ function Header() {
           <nav
             className={"nav" + (open ? " is-open" : "")}
             id="primaryNav"
-            aria-label="Основная навигация"
+            aria-label={t("Основная навигация")}
           >
             <ul className="nav__list">
-              {NAV_ITEMS.map((item) => (
+              {navItems.map((item) => (
                 <li key={item.to}>
                   <NavLink className="nav__link" to={item.to} onClick={() => close(false)}>
-                    {item.label}
+                    {t(item.label)}
                   </NavLink>
                 </li>
               ))}
             </ul>
-            <Link className="btn btn--brand btn--sm nav__cta" to="/auth/cabinet" onClick={() => close(false)}>
-              Личный кабинет <Icon name="arrow" />
+            <Link className="btn btn--ghost-light btn--sm nav__cta" to="/auth/cabinet" onClick={() => close(false)}>
+              {sessionUser ? t("Личный кабинет") : t("Войти")} <Icon name="arrow" />
             </Link>
           </nav>
           <button
             className="burger"
             ref={burgerRef}
             type="button"
-            aria-label={open ? "Закрыть меню" : "Открыть меню"}
+            aria-label={open ? t("Закрыть меню") : t("Открыть меню")}
             aria-expanded={open ? "true" : "false"}
             aria-controls="primaryNav"
             onClick={() => (open ? close() : setOpen(true))}
@@ -129,16 +154,22 @@ function Header() {
 }
 
 function Footer() {
+  const t = useT();
   const year = new Date().getFullYear();
+  const { content } = useContent();
+  const constructorEnabled = featureEnabled(content, "constructor");
+  const careerEnabled = featureEnabled(content, "careerRadar");
+
   return (
     <footer className="site-footer">
       <div className="container">
         <div className="footer__top">
           <div className="footer__brand">
-            <Logo />
+            <Logo variant="white" />
             <p className="footer__tagline">
-              Центр экспертизы ГК «ИнфоТеКС»: стажировки, гранты до 1 000 000 ₽ и акселератор для
-              исследовательских команд вузов.
+              {t(
+                "Центр экспертизы ГК «ИнфоТеКС»: стажировки, гранты до 1 000 000 ₽ и акселератор для исследовательских команд вузов."
+              )}
             </p>
             <div className="footer__socials">
               <a href="https://vk.ru/infotecs_academy" target="_blank" rel="noopener">
@@ -151,51 +182,71 @@ function Footer() {
           </div>
           <div className="footer__cols">
             <div className="footer__col">
-              <h3>Разделы</h3>
+              <h3>{t("Разделы")}</h3>
               <ul>
                 <li>
-                  <Link to="/accelerator">Акселератор</Link>
+                  <Link to="/accelerator">{t("Акселератор")}</Link>
                 </li>
                 <li>
-                  <Link to="/grants">Гранты</Link>
+                  <Link to="/grants">{t("Гранты")}</Link>
+                </li>
+                {careerEnabled ? (
+                  <li>
+                    <Link to="/professions">{t("Навигатор ролей")}</Link>
+                  </li>
+                ) : null}
+                {constructorEnabled ? (
+                  <li>
+                    <Link to="/constructor">{t("Конструктор обучения")}</Link>
+                  </li>
+                ) : null}
+                <li>
+                  <Link to="/news">{t("Новости")}</Link>
                 </li>
                 <li>
-                  <Link to="/news">Новости</Link>
+                  <Link to="/about">{t("Об академии")}</Link>
                 </li>
                 <li>
-                  <Link to="/about">Об академии</Link>
+                  <Link to="/contacts">{t("Контакты")}</Link>
                 </li>
                 <li>
-                  <Link to="/contacts">Контакты</Link>
+                  <Link to="/auth/cabinet">{t("Личный кабинет")}</Link>
                 </li>
                 <li>
-                  <Link to="/auth/cabinet">Личный кабинет</Link>
-                </li>
-                <li>
-                  <Link to="/auth/register">Регистрация</Link>
+                  <Link to="/auth/register">{t("Регистрация")}</Link>
                 </li>
               </ul>
             </div>
             <div className="footer__col">
-              <h3>Документы</h3>
+              <h3>{t("Документы")}</h3>
               <ul>
                 <li>
-                  <Link to="/grants">Положение о грантах</Link>
+                  <Link to="/grants">{t("Положение о грантах")}</Link>
+                </li>
+                {careerEnabled ? (
+                  <>
+                    <li>
+                      <Link to="/professions#courses">{t("Курсы Академии")}</Link>
+                    </li>
+                    <li>
+                      <Link to="/professions#internships">{t("Стажировки")}</Link>
+                    </li>
+                  </>
+                ) : null}
+                <li>
+                  <Link to="/privacy">{t("Персональные данные")}</Link>
                 </li>
                 <li>
-                  <Link to="/privacy">Персональные данные</Link>
-                </li>
-                <li>
-                  <Link to="/auth/register">Анкета стажёра</Link>
+                  <Link to="/auth/register">{t("Анкета стажёра")}</Link>
                 </li>
               </ul>
             </div>
             <div className="footer__col">
-              <h3>Контакты</h3>
+              <h3>{t("Контакты")}</h3>
               <address>
-                127273, Москва,
+                {t("127273, Москва,")}
                 <br />
-                Отрадная ул., 2Б стр. 1
+                {t("Отрадная ул., 2Б стр. 1")}
                 <br />
                 <a href="tel:+74957376192">+7 (495) 737-6192</a>
                 <br />
@@ -208,11 +259,12 @@ function Footer() {
         </div>
         <div className="footer__bottom">
           <p>
-            © 2011–<span>{year}</span> ИнфоТеКС Академия
+            {t("© 2011–")}
+            <span>{year}</span> {t("ИнфоТеКС Академия")}
           </p>
           <div className="footer__bottom-links">
-            <Link to="/privacy">Персональные данные</Link>
-            <Link to="/contacts">Все контакты</Link>
+            <Link to="/privacy">{t("Персональные данные")}</Link>
+            <Link to="/contacts">{t("Все контакты")}</Link>
           </div>
         </div>
       </div>
@@ -221,6 +273,7 @@ function Footer() {
 }
 
 function ToTop() {
+  const t = useT();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -234,7 +287,7 @@ function ToTop() {
     <button
       className={"to-top" + (visible ? " is-visible" : "")}
       type="button"
-      aria-label="Наверх"
+      aria-label={t("Наверх")}
       onClick={() => {
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
@@ -305,20 +358,39 @@ function ScrollManager() {
 }
 
 export default function Layout() {
+  const t = useT();
+  const { newYear } = usePreferences();
   usePageMeta();
   useReveal();
 
   return (
     <div className="flex min-h-screen flex-col">
       <a className="skip-link" href="#main">
-        Перейти к содержанию
+        {t("Перейти к содержанию")}
       </a>
+      <AccessibilityBar />
+      <div className="display-bar">
+        <div
+          className={
+            "container display-bar__inner" + (newYear ? " display-bar__inner--greeting" : "")
+          }
+        >
+          {newYear ? (
+            <p className="display-bar__greeting">
+              <Icon name="snowflake" />
+              {t("С Новым годом!")}
+            </p>
+          ) : null}
+          <PreferencesControls />
+        </div>
+      </div>
       <Header />
       <main id="main" className="flex-1">
         <Outlet />
       </main>
       <Footer />
       <ToTop />
+      <NewYearDecor />
       <ScrollManager />
     </div>
   );

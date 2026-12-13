@@ -1,4 +1,9 @@
 // @ts-nocheck
+/* ----------------------------------------------------------------------------
+   Общие помощники админки для CMS v2: нормализация, страницы, коллекции,
+   шаблоны записей, форматирование и экспорт.
+   -------------------------------------------------------------------------- */
+
 import { SITE_URL } from "@/admin/shared/lib/api";
 import schema from "@/entities/content/model/schema";
 
@@ -7,19 +12,92 @@ export function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+/** Приводит контент любой версии к схеме v2 (или бросает понятную ошибку). */
 export function normalizeContent(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("Контент должен быть объектом JSON");
   }
-  const content = raw;
-  content.news = Array.isArray(content.news) ? content.news : [];
-  content.newsCategories = Array.isArray(content.newsCategories) ? content.newsCategories : [];
-  content.groups =
-    content.groups && typeof content.groups === "object" && !Array.isArray(content.groups)
-      ? content.groups
-      : {};
-  content.customSections = Array.isArray(content.customSections) ? content.customSections : [];
-  return content;
+  return schema.normalizeContent(raw);
+}
+
+/* ------------------------------------------------------------------- pages */
+export function pagesOf(content) {
+  return content && Array.isArray(content.pages) ? content.pages : [];
+}
+
+/** Страница по id, адресу («/grants») или id встроенной («grants.html»). */
+export function findPage(content, idOrPath) {
+  const pages = pagesOf(content);
+  const key = String(idOrPath === undefined || idOrPath === null ? "" : idOrPath);
+  if (!key) return null;
+  const withoutSlash = key.replace(/^\/+/, "");
+  return (
+    pages.find((page) => page.id === key) ||
+    pages.find((page) => page.path === key) ||
+    pages.find((page) => page.path === `/${withoutSlash}`) ||
+    pages.find((page) => page.slug && page.slug === withoutSlash) ||
+    null
+  );
+}
+
+export function pageLabel(content, idOrPath) {
+  const page = findPage(content, idOrPath);
+  if (page) return page.title || page.path || page.id;
+  const known = schema.PAGES.find((entry) => entry.id === idOrPath);
+  return known ? known.label : String(idOrPath || "");
+}
+
+export function pagesLabel(content, pages) {
+  const list = Array.isArray(pages) ? pages : [];
+  return list.map((entry) => pageLabel(content, entry)).join(", ");
+}
+
+/** Ссылка на страницу сайта по её path (встроенные и пользовательские). */
+export function pageHref(page) {
+  if (!page) return SITE_URL;
+  const path = String(page.path || "/");
+  return SITE_URL + path.replace(/^\/+/, "");
+}
+
+/** Ссылка на страницу по id/пути; терпит и «старые» id вида *.html. */
+export function pageHrefById(content, idOrPath) {
+  const page = findPage(content, idOrPath);
+  if (page) return pageHref(page);
+  const raw = String(idOrPath || "");
+  if (/^https?:\/\//i.test(raw) || /^mailto:/i.test(raw)) return raw;
+  return SITE_URL + raw.replace(/^\/+/, "");
+}
+
+export function blocksOf(page) {
+  return page && Array.isArray(page.blocks) ? page.blocks : [];
+}
+
+export function blockMeta(block) {
+  if (!block) return schema.BLOCK_TYPES.cards;
+  return schema.BLOCK_TYPES[block.type] || schema.BLOCK_TYPES.cards;
+}
+
+export function blockTitle(block) {
+  return schema.blockTitle(block);
+}
+
+/** Число записей самого блока (для коллекции/новостей — прочерк). */
+export function blockItemsCount(block) {
+  if (!block) return 0;
+  const meta = blockMeta(block);
+  if (meta.itemsKind === "collection") {
+    return null;
+  }
+  if (meta.itemsKind === "news") {
+    return null;
+  }
+  return Array.isArray(block.items) ? block.items.length : 0;
+}
+
+/* -------------------------------------------------------------- коллекции */
+export function collectionsOf(content) {
+  const groups = content && content.groups ? content.groups : {};
+  return Object.keys(groups).map((id) => groups[id]);
 }
 
 export function templateOf(content, groupId) {
@@ -41,9 +119,11 @@ export function groupMeta(content, groupId) {
       id: "news",
       title: "Новости",
       description:
-        "Лента на главной странице (3 последние) и полный список на странице новостей.",
+        "Лента на главной странице и полный список на странице новостей. Порядок записей задаёт админка.",
       pages: ["index.html", "news.html"],
       template: "news",
+      items: content && Array.isArray(content.news) ? content.news : [],
+      visible: true,
     };
   }
   const group = content && content.groups ? content.groups[groupId] : null;
@@ -55,8 +135,36 @@ export function groupMeta(content, groupId) {
       pages: [],
       template: "iconCard",
       items: [],
+      visible: true,
     }
   );
+}
+
+export function templateLabel(templateId) {
+  return schema.templateLabel(templateId);
+}
+
+const TEMPLATE_ADD_LABELS = {
+  news: "новость",
+  format: "карточку формата",
+  direction: "направление",
+  iconCard: "карточку",
+  numCard: "карточку",
+  stat: "показатель",
+  step: "шаг",
+  faq: "вопрос",
+  course: "курс",
+};
+
+/** Винительный падеж для кнопки «Добавить …» по шаблону записи. */
+export function templateAddLabel(templateId) {
+  return TEMPLATE_ADD_LABELS[templateId] || "запись";
+}
+
+export function moduleContent(content, moduleId) {
+  const modules = content && content.modules ? content.modules : {};
+  const value = modules[moduleId];
+  return value && typeof value === "object" ? value : {};
 }
 
 /* --------------------------------------------------------------- форматирование */
@@ -101,15 +209,6 @@ export function truncate(value, max) {
   return text.length > max ? `${text.slice(0, max - 1).trim()}…` : text;
 }
 
-export function pageLabel(id) {
-  const page = schema.PAGES.find((entry) => entry.id === id);
-  return page ? page.label : id;
-}
-
-export function pagesLabel(pages) {
-  return (Array.isArray(pages) ? pages : []).map(pageLabel).join(", ");
-}
-
 export function categoryLabel(content, id) {
   const categories = content && Array.isArray(content.newsCategories) ? content.newsCategories : [];
   const category = categories.find((entry) => entry.id === id);
@@ -120,23 +219,6 @@ export function themeLabel(value) {
   const theme = schema.THEMES.find((entry) => entry.value === value);
   if (theme) return theme.label;
   return value === "dark" ? "Тёмный фон" : value === "soft" ? "Серый фон" : "Светлый фон";
-}
-
-/* Маршруты React-сайта: content.json хранит *.html, а сайт живёт на /news и т.п. */
-const PAGE_ROUTES = {
-  "index.html": "",
-  "grants.html": "grants",
-  "accelerator.html": "accelerator",
-  "news.html": "news",
-  "about.html": "about",
-  "contacts.html": "contacts",
-};
-
-export function siteHref(pageId) {
-  const route = Object.prototype.hasOwnProperty.call(PAGE_ROUTES, pageId)
-    ? PAGE_ROUTES[pageId]
-    : String(pageId || "").replace(/\.html?$/i, "");
-  return SITE_URL + route;
 }
 
 export function fileSize(bytes) {

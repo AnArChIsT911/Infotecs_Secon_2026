@@ -1,0 +1,40 @@
+# Контекст сборки Docker: секреты, локальные данные и артефакты не отправляются.
+
+# Зависимости (ставятся в builder по package-lock.json).
+**/node_modules/
+
+# Секреты и переменные окружения.
+.env
+.env.*
+!.env.example
+
+# Локальные и зашифрованные данные: монтируются томами, в образ не попадают.
+/storage/
+/react-app/.data/
+*.key
+*.pem
+
+# Артефакты сборки и временные файлы.
+/build-react/
+/react-app/.ssr/
+.tmp/
+**/.tmp/
+**/*.tmp
+
+# Тесты и QA-скрипты нужны в репозитории, но не в образе.
+/react-app/tests/
+/react-app/portfolio/test/
+
+# Git, IDE, ОС.
+.git/
+.gitignore
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Документация и дизайн-материалы нужны только в репозитории.
+docs/
+design/
+brendbook.md
+CHANGES.md

@@ -2,37 +2,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import schema from "@/entities/content/model/schema";
 import {
+  adminLogout,
+  adminMe,
   detectServer,
   fetchBackups,
   fetchContent,
+  isUnauthorized,
   restoreBackupRequest,
   saveContent,
 } from "@/admin/shared/lib/api";
-import { sessionActive, setSession as persistSession } from "@/admin/shared/lib/auth";
 import { clearDraft, readDraft, saveDraft } from "@/admin/shared/lib/draft";
 import {
   clone,
+  collectionsOf,
   downloadContent,
   errorText,
+  findPage,
   itemsOf,
   normalizeContent,
+  pagesOf,
   templateOf,
   truncate,
 } from "@/admin/shared/lib/utils";
-import { CARD_GROUPS, SCREENS, STEP_GROUPS } from "@/admin/shared/lib/screens";
+import { SCREENS } from "@/admin/shared/lib/screens";
 import { AdminContext } from "@/admin/app/context";
 import AdminIcon from "@/admin/widgets/AdminIcon";
 import ConfirmDialog from "@/admin/widgets/ConfirmDialog";
 import ItemEditor from "@/admin/features/item-editor/ItemEditor";
+import PageEditor from "@/admin/features/page-editor/PageEditor";
+import CollectionEditor from "@/admin/features/collection-editor/CollectionEditor";
 import LoginGate from "@/admin/widgets/LoginGate";
-import SectionEditor from "@/admin/features/section-editor/SectionEditor";
 import Sidebar from "@/admin/widgets/Sidebar";
 import Toasts from "@/admin/widgets/Toasts";
 import Topbar from "@/admin/widgets/Topbar";
 import ValidationDialog from "@/admin/widgets/ValidationDialog";
 import OverviewScreen from "@/admin/pages/OverviewScreen";
 import CollectionScreen from "@/admin/pages/CollectionScreen";
-import SectionsScreen from "@/admin/pages/SectionsScreen";
+import CollectionsScreen from "@/admin/pages/CollectionsScreen";
+import PagesScreen from "@/admin/pages/PagesScreen";
+import FeaturesScreen from "@/admin/pages/FeaturesScreen";
 import SettingsScreen from "@/admin/pages/SettingsScreen";
 
 function Loader() {
@@ -44,15 +52,30 @@ function Loader() {
   );
 }
 
+/** Проверка серверной сессии администратора при открытии админки. */
+function SessionLoader() {
+  return (
+    <div className="auth">
+      <div className="auth__panel auth__panel--loader">
+        <span className="spinner" aria-hidden="true" />
+        <p className="auth__lead">Проверяем сессию…</p>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminApp() {
-  const [session, setSession] = useState(() => sessionActive());
+  /* checking — ждём GET /api/admin/me, guest — нужен вход, admin — сессия есть. */
+  const [authState, setAuthState] = useState("checking");
+  const [admin, setAdmin] = useState(null);
+  const [authError, setAuthError] = useState("");
   const [content, setContent] = useState(null);
   const [baselineJson, setBaselineJson] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [server, setServer] = useState({ online: false, info: null });
   const [screen, setScreenState] = useState("overview");
-  const [tabs, setTabs] = useState({ cards: "formats", steps: "grantSteps" });
+  const [collectionView, setCollectionView] = useState(null);
   const [query, setQuery] = useState("");
   const [navOpen, setNavOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -61,10 +84,12 @@ export default function AdminApp() {
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
   const [validationTick, setValidationTick] = useState(0);
-  const [sectionPage, setSectionPage] = useState("index.html");
 
   const toastTimers = useRef(new Map());
   const publishRef = useRef(null);
+
+  const session = authState === "admin";
+  const adminEmail = admin && admin.email ? admin.email : "";
 
   /* ------------------------------------------------------------------ toasts */
   const dismissToast = useCallback((id) => {
@@ -111,6 +136,47 @@ export default function AdminApp() {
       timers.forEach((timer) => window.clearTimeout(timer));
       timers.clear();
     };
+  }, []);
+
+  /* ------------------------------------------------ серверная сессия админа */
+  useEffect(() => {
+    let alive = true;
+    setAuthError("");
+    adminMe().then((current) => {
+      if (!alive) return;
+      if (current) {
+        setAdmin(current);
+        setAuthState("admin");
+      } else {
+        setAdmin(null);
+        setAuthState("guest");
+      }
+    }).catch((failure) => {
+      if (!alive) return;
+      setAdmin(null);
+      setAuthState("guest");
+      setAuthError(
+        failure && failure.status
+          ? "Сервер не подтвердил сессию. Войдите снова."
+          : "Сервер админки недоступен. Вход выполнится после восстановления соединения."
+      );
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /* 401 на защищённой ручке — сессия истекла: показываем экран входа. */
+  const sessionLost = useCallback(() => {
+    setAuthState("guest");
+    setAdmin(null);
+    setEditor(null);
+    setContent(null);
+    setBaselineJson("");
+    setLoadError("");
+    setScreenState("overview");
+    setCollectionView(null);
+    setAuthError("Сессия истекла. Войдите снова, чтобы продолжить.");
   }, []);
 
   /* ----------------------------------------------------------------- confirm */
@@ -249,12 +315,22 @@ export default function AdminApp() {
   const setScreen = useCallback((id) => {
     if (!SCREENS[id]) return;
     setScreenState(id);
+    setCollectionView(null);
     setQuery("");
     setNavOpen(false);
   }, []);
 
-  const setTab = useCallback((key, id) => {
-    setTabs((previous) => ({ ...previous, [key]: id }));
+  const openCollectionRecords = useCallback((groupId) => {
+    if (!groupId) return;
+    setCollectionView(groupId);
+    setScreenState("collections");
+    setQuery("");
+    setNavOpen(false);
+  }, []);
+
+  const closeCollectionRecords = useCallback(() => {
+    setCollectionView(null);
+    setQuery("");
   }, []);
 
   /* --------------------------------------------------------------- публикация */
@@ -283,7 +359,7 @@ export default function AdminApp() {
         toast({
           type: "warn",
           title: "Файл скачан",
-          text: "Сервер не запущен, поэтому content.json сохранён в загрузки. Замените им content.json в папке сборки.",
+          text: "Сервер недоступен, поэтому файл контента сохранён в загрузки. Передайте его администратору сервера.",
           duration: 9000,
         });
         return;
@@ -301,13 +377,22 @@ export default function AdminApp() {
           : "Обновите страницу сайта, чтобы увидеть изменения.",
       });
     } catch (error) {
+      if (isUnauthorized(error)) {
+        sessionLost();
+        toast({
+          type: "error",
+          title: "Сессия истекла",
+          text: "Войдите снова, чтобы сохранить изменения.",
+        });
+        return;
+      }
       if (error.status === 422 && Array.isArray(error.details) && error.details.length) {
         setValidationReport({ errors: error.details, warnings: [] });
       }
       toast({
         type: "error",
         title: "Не удалось сохранить на сервер",
-        text: `${errorText(error)}. Изменения остались в черновике — попробуйте ещё раз или запустите npm start.`,
+        text: `${errorText(error)}. Изменения остались в черновике — попробуйте ещё раз.`,
         duration: 9000,
         actionLabel: "Скачать JSON",
         onAction: () => downloadContent(next),
@@ -315,7 +400,7 @@ export default function AdminApp() {
     } finally {
       setBusy(false);
     }
-  }, [content, busy, server.online, toast, toastErrors, applyPublished]);
+  }, [content, busy, server.online, toast, toastErrors, applyPublished, sessionLost]);
 
   /* Публикация из тоста «Сохранено» должна использовать свежий контент. */
   useEffect(() => {
@@ -359,6 +444,22 @@ export default function AdminApp() {
     [confirm]
   );
 
+  const toastSaved = useCallback(
+    (title, text) => {
+      toast({
+        type: "ok",
+        title,
+        text,
+        actionLabel: server.online ? "Опубликовать" : "",
+        onAction: () => {
+          if (publishRef.current) publishRef.current();
+        },
+      });
+    },
+    [toast, server.online]
+  );
+
+  /* --------------------------------------------------------------- записи */
   const openItemEditor = useCallback(
     (groupId, id) => {
       if (!content) return;
@@ -397,61 +498,11 @@ export default function AdminApp() {
         }
       });
       setEditor(null);
-      toast({
-        type: "ok",
-        title: "Сохранено в черновик",
-        text: "Нажмите «Опубликовать», чтобы обновить сайт.",
-        actionLabel: server.online ? "Опубликовать" : "",
-        onAction: () => {
-          if (publishRef.current) publishRef.current();
-        },
-      });
+      toastSaved("Сохранено в черновик", "Нажмите «Опубликовать», чтобы обновить сайт.");
     },
-    [editor, updateContent, toast, server.online]
+    [editor, updateContent, toastSaved]
   );
 
-  const openSectionEditor = useCallback(
-    (id) => {
-      if (!content) return;
-      const source = id ? content.customSections.find((section) => section.id === id) : null;
-      if (id && !source) return;
-      const block = id ? clone(source) : schema.createCustomSection(sectionPage);
-      if (!schema.CUSTOM_TYPES[block.type]) {
-        block.type = "cards";
-        block.items = [schema.createCustomItem("cards")];
-      }
-      setSectionPage(block.page);
-      setEditor({
-        kind: "section",
-        block,
-        originalId: id || null,
-        mode: id ? "edit" : "new",
-      });
-    },
-    [content, sectionPage]
-  );
-
-  const saveSection = useCallback(
-    (block) => {
-      if (!editor || editor.kind !== "section") return;
-      updateContent((draft) => {
-        const list = draft.customSections;
-        const index = list.findIndex((section) => section.id === block.id);
-        if (index === -1) list.push(block);
-        else list[index] = block;
-      });
-      setSectionPage(block.page);
-      setEditor(null);
-      toast({
-        type: "ok",
-        title: "Раздел сохранён в черновик",
-        text: "Опубликуйте изменения, чтобы раздел появился на странице.",
-      });
-    },
-    [editor, updateContent, toast]
-  );
-
-  /* ------------------------------------------------------------- элементы */
   const duplicateItem = useCallback(
     (groupId, id) => {
       if (!content) return;
@@ -551,6 +602,285 @@ export default function AdminApp() {
     [content, updateContent, toast]
   );
 
+  /* --------------------------------------------------------------- страницы */
+  const openPageEditor = useCallback(
+    (pageId) => {
+      if (!content) return;
+      if (pageId) {
+        const source = pagesOf(content).find((page) => page.id === pageId);
+        if (!source) return;
+        setEditor({ kind: "page", mode: "edit", pageId, page: clone(source) });
+        return;
+      }
+      const page = schema.createPage(content, { title: "Новая страница" });
+      setEditor({ kind: "page", mode: "new", pageId: null, page });
+    },
+    [content]
+  );
+
+  const savePage = useCallback(
+    (page) => {
+      if (!editor || editor.kind !== "page") return;
+      updateContent((draft) => {
+        const index = draft.pages.findIndex((entry) => entry.id === page.id);
+        if (index === -1) draft.pages.push(page);
+        else draft.pages[index] = page;
+      });
+      setEditor(null);
+      toastSaved(
+        editor.mode === "new" ? "Страница создана" : "Страница сохранена",
+        "Изменения в черновике. Опубликуйте их, чтобы обновить сайт."
+      );
+    },
+    [editor, updateContent, toastSaved]
+  );
+
+  const deletePage = useCallback(
+    async (pageId) => {
+      if (!content) return;
+      const pages = pagesOf(content);
+      const index = pages.findIndex((page) => page.id === pageId);
+      if (index === -1) return;
+      const page = clone(pages[index]);
+      if (page.builtIn) {
+        toast({
+          type: "error",
+          title: "Встроенную страницу нельзя удалить",
+          text: "Её можно скрыть или отредактировать: вёрстка страницы остаётся на сайте.",
+        });
+        return;
+      }
+      const referencing = collectionsOf(content).filter(
+        (group) => Array.isArray(group.pages) && group.pages.indexOf(page.id) !== -1
+      );
+      const ok = await confirm({
+        title: "Удалить страницу?",
+        text:
+          `«${page.title || page.path}», её адрес ${page.path} и ${
+            (page.blocks || []).length
+          } блоков будут удалены из черновика.` +
+          (referencing.length
+            ? ` На эту страницу ссылаются коллекции: ${referencing
+                .map((group) => group.title || group.id)
+                .join(", ")} — ссылки останутся в их настройках.`
+            : ""),
+        okLabel: "Удалить",
+        tone: "danger",
+      });
+      if (!ok) return;
+
+      updateContent((draft) => {
+        const position = draft.pages.findIndex((entry) => entry.id === pageId);
+        if (position !== -1) draft.pages.splice(position, 1);
+      });
+      toast({
+        type: "ok",
+        title: "Страница удалена",
+        text: truncate(page.title || page.path, 80),
+        actionLabel: "Отменить",
+        duration: 7000,
+        onAction: () => {
+          updateContent((draft) => {
+            draft.pages.splice(Math.min(index, draft.pages.length), 0, page);
+          });
+          toast({ type: "ok", title: "Страница восстановлена" });
+        },
+      });
+    },
+    [content, confirm, updateContent, toast]
+  );
+
+  const togglePage = useCallback(
+    (pageId) => {
+      if (!content) return;
+      const page = findPage(content, pageId);
+      if (!page) return;
+      const nextVisible = page.visible === false;
+      updateContent((draft) => {
+        const target = draft.pages.find((entry) => entry.id === page.id);
+        if (target) target.visible = nextVisible;
+      });
+      toast({
+        type: "ok",
+        title: nextVisible ? "Страница показана" : "Страница скрыта",
+        text: page.builtIn
+          ? "У встроенной страницы скрываются CMS-блоки; вёрстка страницы остаётся на сайте."
+          : truncate(page.title || page.path, 80),
+      });
+    },
+    [content, updateContent, toast]
+  );
+
+  /* -------------------------------------------------------------- коллекции */
+  const openCollectionEditor = useCallback(
+    (collectionId) => {
+      if (!content) return;
+      if (collectionId) {
+        const group = content.groups ? content.groups[collectionId] : null;
+        if (!group) return;
+        setEditor({ kind: "collection", mode: "edit", collectionId, draft: clone(group) });
+        return;
+      }
+      setEditor({
+        kind: "collection",
+        mode: "new",
+        collectionId: null,
+        draft: {
+          id: "",
+          title: "Новая коллекция",
+          description: "",
+          template: "iconCard",
+          pages: [],
+          items: [],
+          visible: true,
+        },
+      });
+    },
+    [content]
+  );
+
+  const saveCollection = useCallback(
+    (payload) => {
+      if (!editor || editor.kind !== "collection") return;
+      if (editor.mode === "new") {
+        const group = schema.createCollection(content, payload.template, {
+          title: payload.title,
+          description: payload.description,
+          pages: payload.pages,
+        });
+        group.visible = payload.visible !== false;
+        updateContent((draft) => {
+          draft.groups[group.id] = group;
+        });
+        setEditor(null);
+        toastSaved(
+          "Коллекция создана",
+          `Id коллекции: ${group.id}. Добавьте записи кнопкой «Записи» на экране «Коллекции».`
+        );
+        return;
+      }
+      updateContent((draft) => {
+        const group = draft.groups ? draft.groups[payload.id] : null;
+        if (!group) return;
+        group.title = payload.title;
+        group.description = payload.description;
+        group.pages = Array.isArray(payload.pages) ? payload.pages.slice() : [];
+        group.visible = payload.visible !== false;
+        if (!Array.isArray(group.items) || !group.items.length) {
+          group.template = payload.template;
+        }
+      });
+      setEditor(null);
+      toastSaved("Коллекция сохранена", "Изменения в черновике. Опубликуйте их, чтобы обновить сайт.");
+    },
+    [editor, content, updateContent, toastSaved]
+  );
+
+  const deleteCollection = useCallback(
+    async (collectionId) => {
+      if (!content) return;
+      const groups = content.groups || {};
+      const group = groups[collectionId];
+      if (!group) return;
+      const usedBySite = schema.SITE_GROUP_IDS.indexOf(collectionId) !== -1;
+      const usingPages = [];
+      pagesOf(content).forEach((page) => {
+        (page.blocks || []).forEach((block) => {
+          if (block && block.type === "collection" && block.collectionId === collectionId) {
+            usingPages.push(page.title || page.path);
+          }
+        });
+      });
+      const ok = await confirm({
+        title: "Удалить коллекцию?",
+        text:
+          `«${group.title || collectionId}» и ${
+            Array.isArray(group.items) ? group.items.length : 0
+          } записей будут удалены из черновика.` +
+          (usedBySite
+            ? " Коллекция используется встроенной страницей сайта — блок на странице останется пустым."
+            : "") +
+          (usingPages.length
+            ? ` На неё ссылаются блоки страниц: ${usingPages.join(", ")} — их нужно будет перенастроить.`
+            : ""),
+        okLabel: "Удалить",
+        tone: "danger",
+      });
+      if (!ok) return;
+
+      updateContent((draft) => {
+        delete draft.groups[collectionId];
+      });
+      toast({
+        type: "ok",
+        title: "Коллекция удалена",
+        text: truncate(group.title || collectionId, 80),
+        actionLabel: "Отменить",
+        duration: 7000,
+        onAction: () => {
+          updateContent((draft) => {
+            draft.groups[collectionId] = group;
+          });
+          toast({ type: "ok", title: "Коллекция восстановлена" });
+        },
+      });
+    },
+    [content, confirm, updateContent, toast]
+  );
+
+  const toggleCollection = useCallback(
+    (collectionId) => {
+      if (!content) return;
+      const group = content.groups ? content.groups[collectionId] : null;
+      if (!group) return;
+      const nextVisible = group.visible === false;
+      updateContent((draft) => {
+        const target = draft.groups ? draft.groups[collectionId] : null;
+        if (target) target.visible = nextVisible;
+      });
+      toast({
+        type: "ok",
+        title: nextVisible ? "Коллекция показана" : "Коллекция скрыта",
+        text: truncate(group.title || collectionId, 80),
+      });
+    },
+    [content, updateContent, toast]
+  );
+
+  /* --------------------------------------------------------------- функции */
+  const toggleFeature = useCallback(
+    (featureId) => {
+      if (!content) return;
+      const feature = schema.FEATURES.find((entry) => entry.id === featureId);
+      if (!feature) return;
+      const nextEnabled = content.features[featureId] === false;
+      updateContent((draft) => {
+        draft.features[featureId] = nextEnabled;
+      });
+      toast({
+        type: "ok",
+        title: `${feature.label}: ${nextEnabled ? "включена" : "выключена"}`,
+        text: nextEnabled
+          ? "Функция снова появится на сайте после публикации."
+          : "Функция скрыта с сайта после публикации. Настройки и коллекция сохранятся.",
+      });
+    },
+    [content, updateContent, toast]
+  );
+
+  const updateModule = useCallback(
+    (moduleId, key, value) => {
+      updateContent((draft) => {
+        if (!draft.modules) draft.modules = {};
+        if (!draft.modules[moduleId] || typeof draft.modules[moduleId] !== "object") {
+          draft.modules[moduleId] = {};
+        }
+        draft.modules[moduleId][key] = value;
+      });
+    },
+    [updateContent]
+  );
+
   /* --------------------------------------------------------------- категории */
   const addCategory = useCallback(
     (label) => {
@@ -615,81 +945,6 @@ export default function AdminApp() {
     [content, confirm, updateContent, toast]
   );
 
-  /* ---------------------------------------------------------------- разделы */
-  const moveSection = useCallback(
-    (id, direction) => {
-      updateContent((draft) => {
-        const list = draft.customSections;
-        const block = list.find((section) => section.id === id);
-        if (!block) return;
-        const siblings = list.filter((section) => section.page === block.page);
-        const position = siblings.indexOf(block);
-        const neighbour = siblings[position + direction];
-        if (!neighbour) return;
-        const from = list.indexOf(block);
-        const to = list.indexOf(neighbour);
-        const [entry] = list.splice(from, 1);
-        list.splice(to, 0, entry);
-      });
-    },
-    [updateContent]
-  );
-
-  const toggleSection = useCallback(
-    (id) => {
-      if (!content) return;
-      const block = content.customSections.find((section) => section.id === id);
-      if (!block) return;
-      const nextVisible = block.visible === false;
-      updateContent((draft) => {
-        const target = draft.customSections.find((section) => section.id === id);
-        if (target) target.visible = nextVisible;
-      });
-      toast({
-        type: "ok",
-        title: nextVisible ? "Раздел показан" : "Раздел скрыт",
-        text: truncate(block.title, 60),
-      });
-    },
-    [content, updateContent, toast]
-  );
-
-  const deleteSection = useCallback(
-    async (id) => {
-      if (!content) return;
-      const list = content.customSections;
-      const index = list.findIndex((section) => section.id === id);
-      if (index === -1) return;
-      const removed = clone(list[index]);
-      const ok = await confirm({
-        title: "Удалить раздел?",
-        text: `Раздел «${truncate(removed.title, 80)}» будет удалён из черновика. Это можно отменить сразу после удаления.`,
-        okLabel: "Удалить",
-        tone: "danger",
-      });
-      if (!ok) return;
-
-      updateContent((draft) => {
-        const target = draft.customSections.findIndex((section) => section.id === id);
-        if (target !== -1) draft.customSections.splice(target, 1);
-      });
-      toast({
-        type: "ok",
-        title: "Раздел удалён",
-        text: truncate(removed.title, 60),
-        actionLabel: "Отменить",
-        duration: 7000,
-        onAction: () => {
-          updateContent((draft) => {
-            draft.customSections.splice(Math.min(index, draft.customSections.length), 0, removed);
-          });
-          toast({ type: "ok", title: "Восстановлено" });
-        },
-      });
-    },
-    [content, confirm, updateContent, toast]
-  );
-
   /* -------------------------------------------------------------- настройки */
   const refreshServer = useCallback(async () => {
     const result = await detectServer();
@@ -724,21 +979,34 @@ export default function AdminApp() {
     toast({ type: "ok", title: "Черновик удалён" });
   }, [baselineJson, confirm, toast]);
 
-  const importContent = useCallback(
-    (imported) => {
-      setContent(imported);
-      setScreenState("overview");
-    },
-    []
-  );
+  const importContent = useCallback((imported) => {
+    setContent(imported);
+    setScreenState("overview");
+    setCollectionView(null);
+    setEditor(null);
+  }, []);
 
-  const loadBackups = useCallback(() => fetchBackups(), []);
+  const loadBackups = useCallback(async () => {
+    try {
+      return await fetchBackups();
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        sessionLost();
+        toast({
+          type: "error",
+          title: "Сессия истекла",
+          text: "Войдите снова, чтобы посмотреть резервные копии.",
+        });
+      }
+      throw error;
+    }
+  }, [sessionLost, toast]);
 
   const restoreBackup = useCallback(
     async (name) => {
       const ok = await confirm({
         title: "Восстановить копию?",
-        text: `Текущий content.json будет сохранён в резервные копии, затем заменится файлом ${name}.`,
+        text: `Текущий контент будет сохранён в резервные копии, затем заменится файлом ${name}.`,
         okLabel: "Восстановить",
         tone: "danger",
       });
@@ -757,11 +1025,20 @@ export default function AdminApp() {
         });
         return true;
       } catch (error) {
+        if (isUnauthorized(error)) {
+          sessionLost();
+          toast({
+            type: "error",
+            title: "Сессия истекла",
+            text: "Войдите снова, чтобы восстановить резервную копию.",
+          });
+          return false;
+        }
         toast({ type: "error", title: "Не удалось восстановить", text: errorText(error) });
         return false;
       }
     },
-    [confirm, toast]
+    [confirm, toast, sessionLost]
   );
 
   const runValidation = useCallback(() => {
@@ -782,38 +1059,35 @@ export default function AdminApp() {
     }
   }, [content, toast, toastErrors]);
 
-  const handleLogin = useCallback(() => {
-    persistSession(true);
-    setSession(true);
+  const handleLogin = useCallback((current: any) => {
+    setAdmin(current || null);
+    setAuthError("");
+    setAuthState("admin");
   }, []);
 
-  const logout = useCallback(() => {
-    persistSession(false);
-    setSession(false);
+  const logout = useCallback(async () => {
+    setAuthState("guest");
+    setAdmin(null);
+    setAuthError("");
     setEditor(null);
     setScreenState("overview");
+    setCollectionView(null);
     setNavOpen(false);
     setContent(null);
     setBaselineJson("");
     setLoadError("");
+    await adminLogout();
   }, []);
 
   /* ---------------------------------------------------------------- разметка */
   const counts = useMemo(() => {
     if (!content) return {};
-    const groupCount = (groupId) => {
-      const group = content.groups[groupId];
-      return group && Array.isArray(group.items) ? group.items.length : 0;
-    };
-    const cards = CARD_GROUPS.reduce((sum, groupId) => sum + groupCount(groupId), 0);
+    const groups = content.groups || {};
+    const pages = pagesOf(content);
     return {
-      news: content.news.length,
-      cards,
-      directions: groupCount("directions"),
-      stats: groupCount("stats"),
-      steps: groupCount("grantSteps") + groupCount("accelSteps"),
-      faq: groupCount("faq"),
-      sections: content.customSections.length,
+      news: Array.isArray(content.news) ? content.news.length : 0,
+      pages: pages.length,
+      collections: Object.keys(groups).length,
     };
   }, [content]);
 
@@ -822,11 +1096,8 @@ export default function AdminApp() {
     if (loadError || !content || !report) {
       return (
         <div className="empty">
-          <h3>Не удалось загрузить content.json</h3>
-          <p>
-            Запустите локальный сервер из папки проекта: <code>npm start</code>, затем откройте
-            админку с локального сервера.
-          </p>
+          <h3>Не удалось загрузить контент</h3>
+          <p>Проверьте соединение с сервером и повторите попытку.</p>
           {loadError ? <p className="panel__note">{loadError}</p> : null}
           <button className="btn btn--brand" type="button" onClick={load}>
             <AdminIcon name="refresh" />
@@ -837,21 +1108,26 @@ export default function AdminApp() {
     }
 
     if (screen === "overview") return <OverviewScreen />;
-    if (screen === "news") return <CollectionScreen screenKey="news" groupIds={["news"]} />;
-    if (screen === "cards") return <CollectionScreen screenKey="cards" groupIds={CARD_GROUPS} />;
-    if (screen === "directions") {
-      return <CollectionScreen screenKey="directions" groupIds={["directions"]} />;
+    if (screen === "news") return <CollectionScreen groupId="news" />;
+    if (screen === "pages") return <PagesScreen />;
+    if (screen === "collections") {
+      if (collectionView) {
+        return (
+          <CollectionScreen groupId={collectionView} onBack={closeCollectionRecords} />
+        );
+      }
+      return <CollectionsScreen />;
     }
-    if (screen === "stats") return <CollectionScreen screenKey="stats" groupIds={["stats"]} />;
-    if (screen === "steps") return <CollectionScreen screenKey="steps" groupIds={STEP_GROUPS} />;
-    if (screen === "faq") return <CollectionScreen screenKey="faq" groupIds={["faq"]} />;
-    if (screen === "sections") return <SectionsScreen />;
+    if (screen === "features") return <FeaturesScreen />;
     if (screen === "settings") return <SettingsScreen />;
     return <OverviewScreen />;
   }
 
   const store = {
+    admin,
+    adminEmail,
     session,
+    sessionLost,
     handleLogin,
     logout,
     content,
@@ -864,8 +1140,9 @@ export default function AdminApp() {
     server,
     screen,
     setScreen,
-    tabs,
-    setTab,
+    collectionView,
+    openCollectionRecords,
+    closeCollectionRecords,
     query,
     setQuery,
     navOpen,
@@ -877,20 +1154,25 @@ export default function AdminApp() {
     confirm,
     editor,
     openItemEditor,
-    openSectionEditor,
+    openPageEditor,
+    openCollectionEditor,
     requestCloseEditor,
     saveItem,
-    saveSection,
+    savePage,
+    saveCollection,
     duplicateItem,
     deleteItem,
     moveItem,
     toggleItem,
+    deletePage,
+    togglePage,
+    deleteCollection,
+    toggleCollection,
+    toggleFeature,
+    updateModule,
     addCategory,
     renameCategory,
     deleteCategory,
-    moveSection,
-    toggleSection,
-    deleteSection,
     publish,
     busy,
     exportJson,
@@ -908,8 +1190,10 @@ export default function AdminApp() {
 
   return (
     <AdminContext.Provider value={store}>
-      {!session ? (
-        <LoginGate onLogin={handleLogin} />
+      {authState === "checking" ? (
+        <SessionLoader />
+      ) : authState !== "admin" ? (
+        <LoginGate onLogin={handleLogin} initialError={authError} />
       ) : (
         <>
           <div className={`admin-app${navOpen ? " nav-open" : ""}`}>
@@ -952,12 +1236,22 @@ export default function AdminApp() {
             />
           ) : null}
 
-          {editor && editor.kind === "section" ? (
-            <SectionEditor
-              key={editor.block.id}
-              block={editor.block}
+          {editor && editor.kind === "page" ? (
+            <PageEditor
+              key={editor.pageId || `new-page-${editor.page.id}`}
+              editor={editor}
               content={content}
-              onSave={saveSection}
+              onSave={savePage}
+              onRequestClose={requestCloseEditor}
+            />
+          ) : null}
+
+          {editor && editor.kind === "collection" ? (
+            <CollectionEditor
+              key={editor.collectionId || "new-collection"}
+              editor={editor}
+              content={content}
+              onSave={saveCollection}
               onRequestClose={requestCloseEditor}
             />
           ) : null}

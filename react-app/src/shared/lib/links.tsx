@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { LEGACY_PATHS } from "@/shared/config/routes-meta.js";
 
-const ROUTE_FILES = {
+/* Словари без наследования от Object: иначе file = "constructor" вернёт Object.prototype.constructor
+   и ссылка превратится в "/function Object() { [native code] }". */
+const ROUTE_FILES = Object.assign(Object.create(null), {
   "index.html": "/",
   "grants.html": "/grants",
   "accelerator.html": "/accelerator",
@@ -13,7 +15,7 @@ const ROUTE_FILES = {
   "auth-module/register.html": "/auth/register",
   "auth-module/recover.html": "/auth/recover",
   "auth-module/cabinet.html": "/auth/cabinet",
-};
+});
 
 /**
  * Приводит ссылку из контента (grants.html, ./auth-module/register.html#x)

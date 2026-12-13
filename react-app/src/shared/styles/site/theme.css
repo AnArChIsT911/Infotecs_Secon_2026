@@ -68,7 +68,7 @@ body {
   background:
     radial-gradient(760px 420px at 92% 4%, rgba(120, 216, 255, 0.16), transparent 64%),
     radial-gradient(620px 420px at 0% 100%, rgba(120, 216, 255, 0.12), transparent 62%),
-    linear-gradient(180deg, #eff8ff 0%, #e7f2fd 100%);
+    linear-gradient(180deg, #eff8ff 0%, #e8f1f9 100%);
 }
 
 .section--soft > .container {
@@ -83,7 +83,7 @@ body {
   background:
     radial-gradient(920px 520px at 90% -16%, rgba(80, 210, 250, 0.3), transparent 62%),
     radial-gradient(760px 460px at 4% 110%, rgba(30, 116, 214, 0.45), transparent 66%),
-    linear-gradient(146deg, #0a3a86 0%, #072a63 52%, #04132c 100%);
+    linear-gradient(146deg, #1961ac 0%, #14508f 52%, #103f74 100%);
   border-block: 1px solid rgba(150, 220, 255, 0.12);
 }
 
@@ -223,7 +223,7 @@ body {
 
 /* ================================================================ HEADER */
 .site-header {
-  background: linear-gradient(180deg, #072a63 0%, #083678 100%);
+  background: linear-gradient(180deg, #14508f 0%, #083678 100%);
   border-bottom: 1px solid rgba(150, 225, 255, 0.16);
 }
 
@@ -355,13 +355,20 @@ body {
     grid-column: 3;
     justify-self: end;
   }
+
+  /* Auth-экраны (/auth/*): центрального меню нет, поэтому блок «На главную / Войти»
+     уходит в правую колонку, а не встаёт в середину шапки. */
+  .site-header__inner > .auth-topbar {
+    grid-column: 3;
+    justify-self: end;
+  }
 }
 
 @media (max-width: 1080px) {
   .nav {
     background:
       radial-gradient(420px 320px at 100% 0%, rgba(70, 200, 245, 0.22), transparent 62%),
-      linear-gradient(180deg, #08295e, #04132c);
+      linear-gradient(180deg, #08295e, #103f74);
     border-left: 1px solid rgba(160, 225, 255, 0.22);
     box-shadow: -40px 0 80px -40px rgba(0, 0, 0, 0.8);
   }
@@ -450,7 +457,7 @@ body {
 }
 
 .link-arrow--light {
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 .link-arrow--light:hover {
@@ -485,7 +492,7 @@ body {
 .chip--on-dark {
   border-color: rgba(170, 228, 255, 0.42);
   background: rgba(255, 255, 255, 0.1);
-  color: #d3f4ff;
+  color: #e8f1f9;
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
@@ -542,7 +549,7 @@ body {
   width: 56px;
   height: 56px;
   border: 1px solid rgba(180, 235, 255, 0.7);
-  border-radius: 18px;
+  border-radius: 8px;
   background: linear-gradient(140deg, #e6f8ff, #cfefff);
   color: var(--brand-strong);
   box-shadow: 0 12px 24px -16px rgba(16, 110, 180, 0.65),
@@ -605,7 +612,7 @@ body {
 .card--dark .check-list li::before {
   border-color: rgba(170, 228, 255, 0.45);
   background: rgba(255, 255, 255, 0.12);
-  color: #d3f4ff;
+  color: #e8f1f9;
 }
 
 /* ================================================================= STATS */
@@ -622,7 +629,7 @@ body {
   height: 3px;
   margin-bottom: 0.95rem;
   border-radius: var(--r-pill);
-  background: linear-gradient(90deg, #4dd6f2, #22c0e4);
+  background: linear-gradient(90deg, #4dd6f2, #009fc0);
   box-shadow: 0 0 14px rgba(70, 214, 245, 0.55);
 }
 
@@ -637,7 +644,7 @@ body {
 }
 
 .section--dark .stat::before {
-  background: linear-gradient(90deg, #9beeff, #34c6ec);
+  background: linear-gradient(90deg, #36a9e1, #34c6ec);
 }
 
 .section--dark .stat__value {
@@ -775,7 +782,7 @@ body {
   background:
     radial-gradient(900px 520px at 88% -10%, rgba(70, 200, 245, 0.26), transparent 62%),
     radial-gradient(700px 460px at 0% 120%, rgba(30, 110, 205, 0.4), transparent 66%),
-    linear-gradient(158deg, #061f4a 0%, #04132c 68%, #030d22 100%);
+    linear-gradient(158deg, #061f4a 0%, #103f74 68%, #030d22 100%);
   border-top: 1px solid rgba(150, 225, 255, 0.2);
 }
 
@@ -808,7 +815,7 @@ body {
 .footer__socials a {
   border-color: rgba(160, 225, 255, 0.36);
   background: rgba(255, 255, 255, 0.06);
-  color: #d3f4ff;
+  color: #e8f1f9;
   font-weight: 600;
   border-radius: var(--r-pill);
   -webkit-backdrop-filter: blur(6px);
@@ -825,7 +832,7 @@ body {
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.16em;
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 .footer__bottom {
@@ -854,7 +861,7 @@ body {
     radial-gradient(820px 560px at 94% -8%, rgba(96, 226, 255, 0.4), transparent 60%),
     radial-gradient(700px 520px at 4% 106%, rgba(31, 116, 214, 0.55), transparent 64%),
     radial-gradient(1200px 700px at 55% 40%, rgba(24, 92, 190, 0.42), transparent 72%),
-    linear-gradient(126deg, #05214f 0%, #0a3a86 44%, #0c52a6 74%, #0b62bd 100%);
+    linear-gradient(126deg, #05214f 0%, #1961ac 44%, #0c52a6 74%, #0b62bd 100%);
   border-bottom: 1px solid rgba(160, 225, 255, 0.16);
 }
 
@@ -925,7 +932,7 @@ body {
 }
 
 .hero__title em {
-  color: #7fe6fa;
+  color: #36a9e1;
   font-style: normal;
   text-shadow: none;
 }
@@ -933,7 +940,7 @@ body {
 .hero__lead {
   font-size: var(--fs-md);
   line-height: 1.6;
-  color: #c3daf4;
+  color: #d7e7f5;
   max-width: 48ch;
 }
 
@@ -1001,7 +1008,7 @@ body {
 .hero__meta dd {
   font-size: 0.75rem;
   line-height: 1.35;
-  color: #a9c6e8;
+  color: #b9cfe6;
 }
 
 /* Hero "application" panel — white floating card on the blue gradient */
@@ -1085,7 +1092,7 @@ body {
 }
 
 .panel__bar span {
-  background: linear-gradient(90deg, #22c0e4, #4dd6f2);
+  background: linear-gradient(90deg, #009fc0, #4dd6f2);
   box-shadow: 0 0 14px rgba(70, 214, 245, 0.7);
 }
 
@@ -1095,7 +1102,7 @@ body {
   background:
     radial-gradient(760px 480px at 96% -16%, rgba(96, 226, 255, 0.36), transparent 60%),
     radial-gradient(620px 460px at 2% 112%, rgba(31, 116, 214, 0.5), transparent 64%),
-    linear-gradient(128deg, #062456 0%, #0a3a86 48%, #0c57ab 100%);
+    linear-gradient(128deg, #14508f 0%, #1961ac 48%, #0c57ab 100%);
   border-bottom: 1px solid rgba(160, 225, 255, 0.16);
 }
 
@@ -1203,7 +1210,7 @@ body {
     max-width: 420px;
     aspect-ratio: 1 / 0.94;
     border: 1px solid rgba(170, 228, 255, 0.26);
-    border-radius: 40px;
+    border-radius: 8px;
     background:
       radial-gradient(120% 120% at 100% 0%, rgba(120, 225, 255, 0.32), transparent 56%),
       var(--art-icon) center / var(--art-icon-size, 54%) auto no-repeat,
@@ -1222,7 +1229,7 @@ body {
     width: 100%;
     max-width: 420px;
     aspect-ratio: 1 / 0.94;
-    border-radius: 40px;
+    border-radius: 8px;
     background:
       radial-gradient(170px 170px at 86% 12%, rgba(120, 225, 255, 0.32), transparent 70%),
       radial-gradient(240px 240px at 2% 100%, rgba(30, 110, 205, 0.38), transparent 72%);
@@ -1300,7 +1307,7 @@ body {
 .page-hero__lead {
   font-size: var(--fs-md);
   line-height: 1.6;
-  color: #c3daf4;
+  color: #d7e7f5;
 }
 
 .page-hero__aside {
@@ -1320,7 +1327,7 @@ body {
 }
 
 .page-hero__aside .stat::before {
-  background: linear-gradient(90deg, #9beeff, #34c6ec);
+  background: linear-gradient(90deg, #36a9e1, #34c6ec);
 }
 
 .page-hero__aside .stat__value {
@@ -1328,7 +1335,7 @@ body {
 }
 
 .page-hero__aside .stat__label {
-  color: #b9d3f0;
+  color: #b9cfe6;
 }
 
 /* ================================================================ GRIDS */
@@ -1362,7 +1369,7 @@ body {
 .format-card--accent .format-card__meta {
   background:
     radial-gradient(240px 160px at 100% -40%, rgba(140, 235, 255, 0.55), transparent 62%),
-    linear-gradient(135deg, #0a3a86 0%, #0d72bd 100%);
+    linear-gradient(135deg, #1961ac 0%, #0d72bd 100%);
 }
 
 .format-card__meta .card__num {
@@ -1439,7 +1446,7 @@ body {
   border-radius: 0;
   background:
     radial-gradient(320px 200px at 100% -30%, rgba(120, 225, 255, 0.55), transparent 62%),
-    linear-gradient(135deg, #0a3178 0%, #0f6ab8 100%);
+    linear-gradient(135deg, #14508f 0%, #0f6ab8 100%);
   color: #e8faff;
   box-shadow: none;
 }
@@ -1474,7 +1481,7 @@ body {
   background:
     radial-gradient(720px 400px at 94% 4%, rgba(80, 215, 250, 0.34), transparent 62%),
     radial-gradient(560px 380px at 0% 120%, rgba(31, 116, 214, 0.5), transparent 66%),
-    linear-gradient(150deg, #0a3a86 0%, #072a63 55%, #051c42 100%);
+    linear-gradient(150deg, #1961ac 0%, #14508f 55%, #051c42 100%);
   box-shadow: 0 40px 80px -40px rgba(4, 24, 60, 0.75);
 }
 
@@ -1623,7 +1630,7 @@ body {
   height: 54px;
   margin: 0;
   border: 1px solid var(--brand-line);
-  border-radius: 16px;
+  border-radius: 8px;
   --tile-grad: linear-gradient(140deg, #e6f8ff, #cfefff);
   background-image: var(--tile-grad),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230A7FA5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='16' rx='3'/%3E%3Cpath d='M8 3v4M16 3v4M3.5 10h17'/%3E%3C/svg%3E");
@@ -1819,8 +1826,8 @@ body {
 }
 
 .section--dark .step::before {
-  background: linear-gradient(120deg, #1f9fd8, #7fe6fa);
-  color: #04132c;
+  background: linear-gradient(120deg, #1f9fd8, #36a9e1);
+  color: #103f74;
 }
 
 .step__text {
@@ -1892,7 +1899,7 @@ body {
   border-radius: var(--r-xl);
   background:
     radial-gradient(520px 300px at 100% 0%, rgba(70, 200, 245, 0.3), transparent 62%),
-    linear-gradient(150deg, #072a63, #04132c);
+    linear-gradient(150deg, #14508f, #103f74);
   box-shadow: var(--shadow-2);
 }
 
@@ -1905,12 +1912,12 @@ body {
 }
 
 .contact-aside__list a {
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 /* ================================================================= 404 */
 .error-page__code {
-  background: linear-gradient(120deg, #34c6ec, #0f62b3 64%, #7fe6fa);
+  background: linear-gradient(120deg, #34c6ec, #0f62b3 64%, #36a9e1);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -1944,7 +1951,7 @@ main.auth {
   background:
     radial-gradient(760px 520px at 92% -10%, rgba(96, 226, 255, 0.34), transparent 60%),
     radial-gradient(680px 500px at 2% 108%, rgba(31, 116, 214, 0.5), transparent 64%),
-    linear-gradient(130deg, #062456 0%, #0a3a86 46%, #0b58ae 100%);
+    linear-gradient(130deg, #14508f 0%, #1961ac 46%, #0b58ae 100%);
   color: var(--text-invert);
 }
 
@@ -2036,17 +2043,17 @@ main.auth > .container {
 }
 
 .auth__aside-lead {
-  color: #c3daf4;
+  color: #d7e7f5;
 }
 
 .auth__perks li {
-  color: #c3daf4;
+  color: #d7e7f5;
 }
 
 .auth__perk-icon {
   border-color: rgba(170, 228, 255, 0.45);
   background: rgba(255, 255, 255, 0.12);
-  color: #d3f4ff;
+  color: #e8f1f9;
 }
 
 .auth__stats {
@@ -2059,11 +2066,11 @@ main.auth > .container {
 
 .auth__stats span,
 .auth__aside-foot {
-  color: #a9c6e8;
+  color: #b9cfe6;
 }
 
 .auth__aside-foot a {
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 .auth__flow {
@@ -2074,15 +2081,15 @@ main.auth > .container {
   font-family: var(--ff-base);
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 .auth__flow-list li {
-  color: #c3daf4;
+  color: #d7e7f5;
 }
 
 .auth__flow-num {
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 .auth__card {
@@ -2144,7 +2151,7 @@ main.auth > .container {
   min-height: 52px;
   border-color: var(--line);
   border-radius: var(--r-md);
-  background: #fbfdff;
+  background: #ffffff;
 }
 
 .input::placeholder {
@@ -2235,26 +2242,26 @@ main.auth > .container {
 .auth-foot {
   margin-top: 0;
   border-top: 1px solid rgba(160, 225, 255, 0.18);
-  background: linear-gradient(180deg, #04132c, #030d22);
+  background: linear-gradient(180deg, #103f74, #030d22);
 }
 
 .auth-foot__inner {
-  color: #a9c6e8;
+  color: #b9cfe6;
 }
 
 .auth-foot a {
-  color: #a9c6e8;
+  color: #b9cfe6;
 }
 
 .auth-foot a:hover {
-  color: #8fe8fc;
+  color: #64c2c8;
 }
 
 /* The cabinet lives on a light canvas inside the same shell */
 main.auth--cabinet {
   background:
     radial-gradient(860px 520px at 92% -10%, rgba(120, 216, 255, 0.22), transparent 62%),
-    linear-gradient(180deg, #eff8ff 0%, #e7f2fd 100%);
+    linear-gradient(180deg, #eff8ff 0%, #e8f1f9 100%);
   color: var(--text);
 }
 
