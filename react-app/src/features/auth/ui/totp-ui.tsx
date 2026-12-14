@@ -76,9 +76,9 @@ export function TotpEnrollmentPanel({ enrollment }: { enrollment: TotpEnrollment
           <div className="auth-totp__qr-code">
             <QRCodeSVG
               value={otpauthUrl}
-              size={184}
+              size={232}
               level="M"
-              marginSize={2}
+              marginSize={4}
               bgColor="#ffffff"
               fgColor="#0b1f3a"
               title={t("QR-код для подключения приложения-аутентификатора")}

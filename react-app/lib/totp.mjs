@@ -140,17 +140,28 @@ export function verifyTotpCode(secret, code, { now = Date.now(), window = 1, las
   return { ok: false, step: null, reason: "MISMATCH" };
 }
 
-/** Ссылка otpauth:// для ручного ввода или QR-кода в приложении. */
-export function otpauthUrl({ secret, account, issuer = ISSUER }) {
-  const label = `${issuer}:${account || "account"}`;
-  const params = new URLSearchParams({
-    secret: String(secret || "").toUpperCase(),
-    issuer,
-    algorithm: ALGORITHM,
-    digits: String(DIGITS),
-    period: String(PERIOD_SECONDS),
-  });
-  return `otpauth://totp/${encodeURIComponent(label)}?${params.toString()}`;
+/**
+ * Ссылка otpauth:// для QR-кода или ручного ввода.
+ *
+ * Кодируем issuer и account по отдельности, чтобы разделитель «:» в метке
+ * остался буквальным (так его разбирают все популярные аутентификаторы), а
+ * пробелы в параметрах — как %20, а не «+». Необязательные algorithm/digits/
+ * period опускаем: это стандартные значения по умолчанию (SHA-1, 6 цифр,
+ * 30 секунд), зато ссылка короче и QR-код меньше и надёжнее сканируется.
+ */
+export function otpauthUrl({ secret, account, issuer = ISSUER } = {}) {
+  const normalizedSecret = String(secret || "").replace(/\s+/g, "").toUpperCase();
+  if (!normalizedSecret) {
+    throw new Error("otpauthUrl: пустой TOTP-секрет");
+  }
+  const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(account || "account")}`;
+  const params = [
+    ["secret", normalizedSecret],
+    ["issuer", issuer],
+  ]
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&");
+  return `otpauth://totp/${label}?${params}`;
 }
 
 /** Секрет для показа человеку: группы по 4 символа. */

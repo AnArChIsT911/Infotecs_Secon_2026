@@ -141,7 +141,7 @@ function enrollment(secret, account) {
     totp: {
       secret: formatTotpSecret(secret),
       secretRaw: secret,
-      otpauthUrl: otpauthUrlForTOTP(secret, account),
+      otpauthUrl: otpauthUrlForTOTP({ secret, account, issuer: TOTP_ISSUER }),
       issuer: TOTP_ISSUER,
       account,
       digits: TOTP_DIGITS,

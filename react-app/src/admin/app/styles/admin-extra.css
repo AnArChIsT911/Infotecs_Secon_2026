@@ -1027,7 +1027,7 @@
 
 .auth-totp__qr-code svg {
   display: block;
-  width: 184px;
+  width: 232px;
   max-width: 100%;
   height: auto;
 }

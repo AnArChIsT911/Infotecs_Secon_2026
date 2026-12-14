@@ -49,7 +49,15 @@ async function registerTotp(ctx, overrides = {}) {
   assert.equal(start.body.mode, "enroll");
   const secret = start.body.totp.secretRaw;
   assert.match(secret, /^[A-Z2-7]{20,}$/);
-  assert.match(start.body.totp.otpauthUrl, /^otpauth:\/\/totp\//);
+  const otpauth = new URL(start.body.totp.otpauthUrl);
+  assert.equal(otpauth.protocol, "otpauth:");
+  assert.equal(otpauth.host, "totp");
+  assert.equal(otpauth.searchParams.get("secret"), secret, "QR должен содержать секрет");
+  assert.equal(otpauth.searchParams.get("issuer"), totp.ISSUER);
+  assert.ok(
+    decodeURIComponent(otpauth.pathname).includes(start.body.totp.account),
+    "метка должна содержать аккаунт"
+  );
 
   const code = totp.totp(secret, { now: ctx.now() });
   const verify = await ctx.client.request({
