@@ -302,6 +302,75 @@ const en: Record<string, string> = {
   "Скрыть пароль": "Hide password",
   "Показать пароль": "Show password",
   "Проверьте поля, отмеченные красным.": "Check the fields marked in red.",
+  "Локальный режим": "Local mode",
+  "Письма и звонки не отправляются. Введите код ниже.":
+    "Emails and calls are not sent. Enter the code below.",
+  "Приложение-аутентификатор": "Authenticator app",
+  "Код в приложении — без почты и звонков": "Code in the app — no email or calls",
+  "Подключите приложение-аутентификатор": "Connect an authenticator app",
+  "QR-код для подключения приложения-аутентификатора":
+    "QR code for connecting the authenticator app",
+  "Отсканируйте QR-код камерой приложения-аутентификатора.":
+    "Scan the QR code with your authenticator app camera.",
+  "Нажмите «Сканировать QR-код» и наведите камеру на код выше.":
+    "Tap “Scan QR code” and point the camera at the code above.",
+  "Если камера недоступна — введите ключ вручную:":
+    "If the camera is unavailable, enter the setup key manually:",
+  "Откройте Google Authenticator, Яндекс Ключ, Aegis или другое TOTP-приложение.":
+    "Open Google Authenticator, Yandex Key, Aegis or another TOTP app.",
+  "Нажмите «Ввести ключ вручную» и укажите секрет:":
+    "Choose “Enter a setup key manually” and type the secret:",
+  "Введите 6-значный код из приложения ниже.": "Enter the 6-digit code from the app below.",
+  "Аккаунт:": "Account:",
+  "Резервные коды": "Recovery codes",
+  "Сохраните коды в надёжном месте. Каждый код одноразовый: он заменит код из приложения, если телефон потеряется. Больше вы их не увидите.":
+    "Keep the codes in a safe place. Each code is single-use and replaces the app code if the phone is lost. You will not see them again.",
+  "Скопировать коды": "Copy codes",
+  "Я сохранил коды": "I saved the codes",
+  "Скопировать": "Copy",
+  "Скопировано": "Copied",
+  "123456 или XXXX-XXXX": "123456 or XXXX-XXXX",
+  "6 цифр из приложения или один из резервных кодов.":
+    "6 digits from the app, or one of the recovery codes.",
+  "Код из приложения-аутентификатора": "Code from the authenticator app",
+  "Код меняется каждые 30 секунд. Если телефон потерян — используйте резервный код.":
+    "The code changes every 30 seconds. If the phone is lost, use a recovery code.",
+  "Код меняется каждые 30 секунд. Если приложение недоступно — используйте резервный код.":
+    "The code changes every 30 seconds. If the app is unavailable, use a recovery code.",
+  "Введите 6-значный код из приложения-аутентификатора. Если телефон недоступен — введите резервный код.":
+    "Enter the 6-digit code from the authenticator app. If the phone is unavailable, enter a recovery code.",
+  "Резервных кодов осталось:": "Recovery codes left:",
+  "Подключено": "Connected",
+  "Не подключено": "Not connected",
+  "Подключить приложение": "Connect app",
+  "Готовим…": "Preparing…",
+  "Подключить": "Connect",
+  "Отмена": "Cancel",
+  "Отключаем…": "Disconnecting…",
+  "Отключить второй фактор": "Disconnect second factor",
+  "Отключить приложение": "Disconnect app",
+  "Приложение-аутентификатор подключено.": "Authenticator app connected.",
+  "Приложение-аутентификатор отключено.": "Authenticator app disconnected.",
+  "Введите код из приложения.": "Enter the code from the app.",
+  "Введите пароль.": "Enter the password.",
+  "Введите код из приложения или резервный код.":
+    "Enter the code from the app or a recovery code.",
+  "Не удалось начать подключение. Попробуйте ещё раз.":
+    "Could not start setup. Please try again.",
+  "Не удалось подключить приложение. Попробуйте ещё раз.":
+    "Could not connect the app. Please try again.",
+  "Не удалось отключить приложение. Проверьте данные.":
+    "Could not disconnect the app. Check the data.",
+  "Подтверждённые каналы и приложение-аутентификатор защищают вход: код приходит на почту, звонком или из приложения.":
+    "Verified channels and the authenticator app protect sign-in: codes are delivered by email, phone call or from the app.",
+  "После входа подключите приложение-аутентификатор в кабинете — код будет в телефоне.":
+    "After signing in, connect the authenticator app in your account — codes will be on your phone.",
+  "Вход по приложению-аутентификатору включается в кабинете после входа — тогда код будет на телефоне.":
+    "Sign-in with the authenticator app is enabled in your account after signing in — then codes live on your phone.",
+  "Код уже отправлен. Повторите через": "The code has already been sent. Try again in",
+  "с.": "s.",
+  "Код придёт на выбранный канал. Для приложения-аутентификатора секрет и код появятся на следующем шаге.":
+    "The code will be delivered via the selected channel. For the authenticator app the secret and code appear in the next step.",
 };
 
 export default en;

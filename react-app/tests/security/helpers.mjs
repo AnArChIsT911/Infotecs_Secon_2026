@@ -13,6 +13,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as totp from "../../lib/totp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REACT_APP = path.resolve(HERE, "..", "..");
@@ -85,7 +86,6 @@ export async function startServer(options = {}) {
     PORT: String(port),
     HOST: "127.0.0.1",
     NODE_ENV: "development",
-    OTP_DEV_ECHO: "1",
     COOKIE_SECURE: "0",
     HTTPS: "",
     TRUST_PROXY: "",
@@ -254,4 +254,85 @@ export function cookieFrom(setCookie, name) {
     if (first.slice(0, index).trim() === name) return first.trim();
   }
   return "";
+}
+
+/**
+ * Полный вход в админку: пароль → код приложения.
+ * На свежем сервере второй фактор ещё не подключён, поэтому сервер отвечает
+ * режимом enroll с секретом — тест сразу подтверждает первый код.
+ * @returns {{start: object, verify: object|null, code: string, cookie: string}}
+ */
+export async function adminLogin(base, { email = ADMIN_EMAIL, password = ADMIN_PASSWORD } = {}) {
+  const start = await api(base, "/api/admin/login", {
+    method: "POST",
+    body: { email, password },
+  });
+  if (start.status !== 200 || !start.data || !start.data.challengeId) {
+    return { start, verify: null, code: "", cookie: "" };
+  }
+
+  let code = "";
+  if (start.data.mode === "enroll" && start.data.totp && start.data.totp.secretRaw) {
+    code = totp.totp(start.data.totp.secretRaw, { now: Date.now() });
+  }
+
+  const verify = code
+    ? await api(base, "/api/admin/login/verify", {
+        method: "POST",
+        body: { challengeId: start.data.challengeId, code },
+      })
+    : null;
+
+  return {
+    start,
+    verify,
+    code,
+    cookie: verify ? cookieFrom(verify.setCookie, "academy_admin") : "",
+  };
+}
+
+/**
+ * Возвращает функцию повторного входа администратора в рамках одного сервера:
+ * первый вход подключает приложение (enroll), последующие используют резервные
+ * коды из первого входа, чтобы не зависеть от 30-секундного шага TOTP.
+ */
+export function createAdminAuthenticator(base) {
+  let secret = "";
+  let recoveryCodes = [];
+  let recoveryIndex = 0;
+
+  return async function loginAdmin({ email = ADMIN_EMAIL, password = ADMIN_PASSWORD } = {}) {
+    if (!secret) {
+      const start = await api(base, "/api/admin/login", {
+        method: "POST",
+        body: { email, password },
+      });
+      if (start.data && start.data.mode === "enroll" && start.data.totp) {
+        secret = start.data.totp.secretRaw;
+        const code = totp.totp(secret, { now: Date.now() });
+        const verify = await api(base, "/api/admin/login/verify", {
+          method: "POST",
+          body: { challengeId: start.data.challengeId, code },
+        });
+        recoveryCodes = (verify.data && verify.data.recoveryCodes) || [];
+        return cookieFrom(verify.setCookie, "academy_admin");
+      }
+      throw new Error("Ожидался первый вход администратора (enroll): " + start.text);
+    }
+
+    const start = await api(base, "/api/admin/login", {
+      method: "POST",
+      body: { email, password },
+    });
+    if (start.status !== 200 || !start.data || !start.data.challengeId) {
+      throw new Error("Не удалось начать вход администратора: " + start.text);
+    }
+    const code = recoveryCodes[recoveryIndex++];
+    if (!code) throw new Error("Закончились резервные коды для повторного входа в тесте");
+    const verify = await api(base, "/api/admin/login/verify", {
+      method: "POST",
+      body: { challengeId: start.data.challengeId, code },
+    });
+    return cookieFrom(verify.setCookie, "academy_admin");
+  };
 }

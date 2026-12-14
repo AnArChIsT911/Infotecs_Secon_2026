@@ -38,6 +38,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveKey, getKeyInfo } from "./master-key.mjs";
 import * as authSession from "./auth-session.mjs";
+import {
+  hashRecoveryCode,
+  looksLikeRecoveryCode,
+  normalizeRecoveryCode,
+  verifyTotpCode,
+} from "./totp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..");
@@ -230,9 +236,40 @@ export function normalizeVerified(profile) {
   return { email, phone };
 }
 
+/**
+ * Приводит второй фактор к полному виду. Старые записи без TOTP читаются как
+ * «отключён». Секрет и хеши резервных кодов лежат в зашифрованном профиле.
+ */
+export function normalizeTotp(profile) {
+  const source =
+    profile && typeof profile.totp === "object" && profile.totp !== null ? profile.totp : {};
+  const secret = typeof source.secret === "string" ? source.secret.toUpperCase() : "";
+  const enabled = source.enabled === true && Boolean(secret);
+  const recovery = Array.isArray(source.recovery)
+    ? source.recovery
+        .filter((entry) => entry && typeof entry.hash === "string" && entry.hash)
+        .map((entry) => ({
+          hash: entry.hash,
+          usedAt: typeof entry.usedAt === "string" ? entry.usedAt : null,
+        }))
+    : [];
+  return {
+    enabled,
+    secret: enabled ? secret : "",
+    enabledAt: enabled && typeof source.enabledAt === "string" ? source.enabledAt : null,
+    lastStep: enabled && Number.isFinite(source.lastStep) ? Number(source.lastStep) : 0,
+    recovery,
+  };
+}
+
+/** Сколько резервных кодов ещё не использовано. */
+export function countRecoveryLeft(profile) {
+  return normalizeTotp(profile).recovery.filter((entry) => !entry.usedAt).length;
+}
+
 /** Профиль с добавленными полями по умолчанию (на диске не меняется). */
 function withDefaults(profile) {
-  return { ...profile, verified: normalizeVerified(profile) };
+  return { ...profile, verified: normalizeVerified(profile), totp: normalizeTotp(profile) };
 }
 
 function stripPassword(profile) {
@@ -390,6 +427,7 @@ function withLock(task) {
  * @param {{email:string, firstName:string, lastName:string, phone?:string,
  *          organization:string, status:string, password?:string,
  *          passwordHash?:object, verified?:{email:boolean,phone:boolean},
+ *          totp?:{secret:string, recoveryHashes:string[]},
  *          program?:string, programRole?:string, news?:boolean}} input
  */
 export async function registerUser(input) {
@@ -403,6 +441,25 @@ export async function registerUser(input) {
     password = await hashPassword(input.password);
   } else {
     throw new VaultError("Не передан пароль для нового аккаунта.", "PASSWORD_REQUIRED", 422);
+  }
+
+  let totp;
+  if (input.totp) {
+    const secret = String(input.totp.secret || "").trim().toUpperCase();
+    if (!secret) {
+      throw new VaultError("Не передан секрет приложения-аутентификатора.", "TOTP_SECRET_REQUIRED", 422);
+    }
+    totp = {
+      enabled: true,
+      secret,
+      enabledAt: new Date().toISOString(),
+      lastStep: 0,
+      recovery: (Array.isArray(input.totp.recoveryHashes) ? input.totp.recoveryHashes : [])
+        .filter((hash) => typeof hash === "string" && hash)
+        .map((hash) => ({ hash, usedAt: null })),
+    };
+  } else {
+    totp = { enabled: false, secret: "", enabledAt: null, lastStep: 0, recovery: [] };
   }
 
   return withLock(async () => {
@@ -432,6 +489,7 @@ export async function registerUser(input) {
       news: Boolean(input.news),
       consent: { personalData: true, news: Boolean(input.news), at: createdAt },
       verified,
+      totp,
       password,
       passwordUpdatedAt: createdAt,
       createdAt
@@ -593,6 +651,177 @@ export async function setUserVerifiedPhone(id, phone) {
     await writeStore(store);
 
     return { id: record.id, ...stripPassword(withDefaults(profile)) };
+  });
+}
+
+/* ------------------------------------------- второй фактор: приложение (TOTP) */
+
+function safeHashEqual(left, right) {
+  const a = Buffer.from(String(left || ""), "utf8");
+  const b = Buffer.from(String(right || ""), "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Включает приложение-аутентификатор: сохраняет секрет и хеши резервных кодов.
+ * Открытые резервные коды наружу отдаёт вызывающий код ровно один раз.
+ * @param {string} id
+ * @param {string} secret base32
+ * @param {string[]} recoveryHashes SHA-256-хеши резервных кодов
+ */
+export async function enableTotpForUser(id, secret, recoveryHashes) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const normalizedSecret = String(secret || "").trim().toUpperCase();
+  if (!normalizedSecret) {
+    throw new VaultError("Не передан секрет приложения-аутентификатора.", "TOTP_SECRET_REQUIRED", 422);
+  }
+  const hashes = (Array.isArray(recoveryHashes) ? recoveryHashes : [])
+    .filter((hash) => typeof hash === "string" && hash)
+    .map((hash) => ({ hash, usedAt: null }));
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    const enabledAt = new Date().toISOString();
+    profile.totp = {
+      enabled: true,
+      secret: normalizedSecret,
+      enabledAt,
+      lastStep: 0,
+      recovery: hashes,
+    };
+    profile.totpUpdatedAt = enabledAt;
+
+    store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.updatedAt = enabledAt;
+    await writeStore(store);
+    return { ok: true, recoveryCodesLeft: hashes.length };
+  });
+}
+
+/** Отключает приложение-аутентификатор (секрет и коды удаляются). */
+export async function disableTotpForUser(id) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    profile.totp = { enabled: false, secret: "", enabledAt: null, lastStep: 0, recovery: [] };
+    profile.totpUpdatedAt = new Date().toISOString();
+
+    store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.updatedAt = profile.totpUpdatedAt;
+    await writeStore(store);
+    return { ok: true };
+  });
+}
+
+/**
+ * Проверяет второй фактор: 6-значный код из приложения или резервный код.
+ * Повторное использование одного и того же шага TOTP запрещено.
+ * @param {string} id
+ * @param {string} token
+ * @param {{now?:number, window?:number}} [options]
+ * @returns {Promise<{ok:boolean, method?:string, recoveryLeft?:number}>}
+ */
+export async function verifyTotpForUser(id, token, { now = Date.now(), window = 1 } = {}) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    const totp = normalizeTotp(profile);
+    if (!totp.enabled || !totp.secret) {
+      throw new VaultError("Приложение-аутентификатор не подключено.", "TOTP_NOT_ENABLED", 409);
+    }
+
+    /* 1. Обычный 6-значный код из приложения. */
+    const result = verifyTotpCode(totp.secret, token, {
+      now,
+      window,
+      lastStep: totp.lastStep || 0,
+    });
+    if (result.ok) {
+      profile.totp = { ...totp, lastStep: result.step };
+      profile.totpUpdatedAt = new Date(now).toISOString();
+      store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+      store.updatedAt = profile.totpUpdatedAt;
+      await writeStore(store);
+      return {
+        ok: true,
+        method: "totp",
+        recoveryLeft: totp.recovery.filter((entry) => !entry.usedAt).length,
+      };
+    }
+
+    /* 2. Одноразовый резервный код (использованные помечаем). */
+    if (looksLikeRecoveryCode(token)) {
+      const hash = hashRecoveryCode(token);
+      const entry = totp.recovery.find((item) => !item.usedAt && safeHashEqual(item.hash, hash));
+      if (entry) {
+        entry.usedAt = new Date(now).toISOString();
+        profile.totp = totp;
+        profile.totpUpdatedAt = new Date(now).toISOString();
+        store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+        store.updatedAt = profile.totpUpdatedAt;
+        await writeStore(store);
+        return {
+          ok: true,
+          method: "recovery",
+          recoveryLeft: totp.recovery.filter((item) => !item.usedAt).length,
+        };
+      }
+    }
+
+    return { ok: false };
+  });
+}
+
+/**
+ * Заменяет набор резервных кодов (старые перестают работать).
+ * @param {string} id
+ * @param {string[]} recoveryHashes SHA-256-хеши новых кодов
+ */
+export async function setTotpRecoveryCodes(id, recoveryHashes) {
+  if (!id) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+  const hashes = (Array.isArray(recoveryHashes) ? recoveryHashes : [])
+    .filter((hash) => typeof hash === "string" && hash)
+    .map((hash) => ({ hash, usedAt: null }));
+  const keys = await getKeys();
+
+  return withLock(async () => {
+    const store = await readStore();
+    const index = store.records.findIndex((record) => record.id === id);
+    if (index === -1) throw new VaultError("Аккаунт не найден.", "USER_NOT_FOUND", 404);
+
+    const record = store.records[index];
+    const profile = openRecord(record, keys);
+    const totp = normalizeTotp(profile);
+    if (!totp.enabled) {
+      throw new VaultError("Приложение-аутентификатор не подключено.", "TOTP_NOT_ENABLED", 409);
+    }
+
+    profile.totp = { ...totp, recovery: hashes };
+    profile.totpUpdatedAt = new Date().toISOString();
+    store.records[index] = sealRecord(profile, record.emailIndex, keys, record.id);
+    store.updatedAt = profile.totpUpdatedAt;
+    await writeStore(store);
+    return { ok: true, recoveryCodesLeft: hashes.length };
   });
 }
 

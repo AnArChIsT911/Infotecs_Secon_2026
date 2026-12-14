@@ -27,30 +27,12 @@ process.env.AUTH_MASTER_KEY = `hex:${TEST_MASTER_KEY_HEX}`;
 process.env.AUTH_DATA_DIR = path.join(ROOT, "auth");
 process.env.AUTH_KEY_FILE = path.join(ROOT, "master.key");
 
-/* Dev-режим: devCode и console-доставка разрешены, production проверяется отдельно. */
+/* Локальный режим тестов; production проверяется отдельно. */
 process.env.NODE_ENV = "development";
-process.env.OTP_DEV_ECHO = "1";
 process.env.TRUST_PROXY = "0";
 
 /* Никаких случайных настроек с машины разработчика. */
 for (const name of [
-  "OTP_TTL_SECONDS",
-  "OTP_MAX_ATTEMPTS",
-  "OTP_RESEND_SECONDS",
-  "SMTP_HOST",
-  "SMTP_PORT",
-  "SMTP_USER",
-  "SMTP_PASS",
-  "SMTP_SECURE",
-  "SMTP_REJECT_UNAUTHORIZED",
-  "SMTP_FROM",
-  "VOICE_PROVIDER",
-  "VOICE_WEBHOOK_URL",
-  "VOICE_WEBHOOK_TOKEN",
-  "VOICE_WEBHOOK_TEMPLATE",
-  "TWILIO_ACCOUNT_SID",
-  "TWILIO_AUTH_TOKEN",
-  "TWILIO_FROM",
   "COOKIE_SECURE",
   "HTTPS",
   "SESSION_TTL_HOURS"
@@ -69,14 +51,6 @@ export async function cleanup() {
 
 export async function loadVault() {
   return import("../../lib/auth-vault.mjs");
-}
-
-export async function loadOtp() {
-  return import("../../lib/otp-service.mjs");
-}
-
-export async function loadDelivery() {
-  return import("../../lib/otp-delivery.mjs");
 }
 
 export async function loadApi() {

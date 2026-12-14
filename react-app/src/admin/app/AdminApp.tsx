@@ -1065,6 +1065,11 @@ export default function AdminApp() {
     setAuthState("admin");
   }, []);
 
+  /** Локально обновляет почту админа после смены в настройках. */
+  const setAdminEmail = useCallback((email: string) => {
+    setAdmin((previous: any) => ({ ...(previous || {}), email }));
+  }, []);
+
   const logout = useCallback(async () => {
     setAuthState("guest");
     setAdmin(null);
@@ -1126,9 +1131,11 @@ export default function AdminApp() {
   const store = {
     admin,
     adminEmail,
+    setAdminInfo: setAdmin,
     session,
     sessionLost,
     handleLogin,
+    setAdminEmail,
     logout,
     content,
     baselineJson,

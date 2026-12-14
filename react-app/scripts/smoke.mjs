@@ -12,7 +12,7 @@
  * каталоге .tmp/smoke-*, он удаляется в конце. Выход ≠0 при первом провале.
  *
  * Внимание: для получения devCode сервер запускается с NODE_ENV=development и
- * OTP_DEV_ECHO=1 (только локальная проверка, в проде эти значения запрещены).
+ * второй фактор — приложение-аутентификатор: тест сам считает TOTP-код.
  */
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -21,6 +21,7 @@ import fsp from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as totp from "../lib/totp.mjs";
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = path.resolve(APP_ROOT, "..");
@@ -331,7 +332,7 @@ function mainChecks() {
 
   /* -------------------------------------------- полный вход админа с 2FA */
   checks.push([
-    "POST /api/admin/login → OTP-челлендж + devCode",
+    "POST /api/admin/login → челлендж приложения-аутентификатора",
     async () => {
       /* Bootstrap админа (scrypt) выполняется при старте сервера: первый запрос
          может прийти раньше и получить временный 503 ADMIN_NOT_CONFIGURED. */
@@ -351,9 +352,13 @@ function mainChecks() {
       assert(body.ok === true, "ответ не {ok:true}");
       assert(body.pending === true, "нет pending:true");
       assert(typeof body.challengeId === "string" && body.challengeId.length >= 16, "нет challengeId");
-      assert(/^\d{6}$/.test(String(body.devCode || "")), "нет devCode (нужны NODE_ENV=development и OTP_DEV_ECHO=1)");
+      assert(body.mode === "enroll", "на свежем сервере ожидается режим enroll");
+      assert(
+        body.totp && /^[A-Z2-7]{20,}$/.test(String(body.totp.secretRaw || "")),
+        "нет секрета приложения-аутентификатора"
+      );
       adminChallengeId = body.challengeId;
-      adminDevCode = String(body.devCode);
+      adminDevCode = totp.totp(body.totp.secretRaw, { now: Date.now() });
       assert(/no-store/i.test(res.headers.get("cache-control") || ""), "нет Cache-Control: no-store");
     },
   ]);
@@ -418,7 +423,7 @@ function mainChecks() {
 
   /* ------------------------------- регистрация: выдаётся OTP-челлендж */
   checks.push([
-    "POST /api/auth/register/start → 201, челлендж на e-mail",
+    "POST /api/auth/register/start → 201, секрет приложения-аутентификатора",
     async () => {
       const res = await request("/api/auth/register/start", {
         method: "POST",
@@ -435,16 +440,17 @@ function mainChecks() {
           news: false,
           program: "",
           program_role: "",
-          channel: "email",
         },
       });
       expectStatus(res, 201);
       const body = res.json || {};
       assert(body.ok === true && body.pending === true, "ответ не {ok:true,pending:true}");
       assert(typeof body.challengeId === "string" && body.challengeId.length >= 16, "нет challengeId");
-      assert(body.method === "email", "метод подтверждения не email");
-      assert(/^\d{6}$/.test(String(body.devCode || "")), "нет devCode при OTP_DEV_ECHO=1");
-      assert(typeof body.maskedTarget === "string" && body.maskedTarget.includes("*"), "нет maskedTarget");
+      assert(body.mode === "enroll" && body.method === "authenticator", "ожидался режим подключения приложения");
+      assert(
+        body.totp && /^[A-Z2-7]{20,}$/.test(String(body.totp.secretRaw || "")),
+        "нет секрета приложения-аутентификатора"
+      );
     },
   ]);
 }
@@ -491,7 +497,6 @@ async function main() {
     HTTPS: "0",
     COOKIE_SECURE: "0",
     TRUST_PROXY: "0",
-    OTP_DEV_ECHO: "1",
     ADMIN_EMAIL,
     ADMIN_PASSWORD,
     /* Ключ и все данные — только во временном каталоге. */

@@ -1,40 +1,150 @@
-# Контекст сборки Docker: секреты, локальные данные и артефакты не отправляются.
+# ===========================================================================
+# Контекст сборки Docker: секреты, личные данные, бэкапы и артефакты
+# не отправляются в образ и не попадают в слои/реестр.
+# ===========================================================================
 
 # Зависимости (ставятся в builder по package-lock.json).
 **/node_modules/
 
-# Секреты и переменные окружения.
+# --------------------------------------------------------------- секреты/ENV
 .env
 .env.*
+*.env
+env.local
+env.*.local
+settings.env
+settings.env.*
+settings.env.txt
+settings*.txt
+secrets
+secrets.*
+*.secret
+credentials
+credentials.*
+*.creds
+*.token
+*.tokens
+*.htpasswd
+.npmrc
+.netrc
+.pgpass
 !.env.example
+!*.env.example
 
-# Локальные и зашифрованные данные: монтируются томами, в образ не попадают.
-/storage/
-/react-app/.data/
+# --------------------------------------------------- ключи, сертификаты, PKI
 *.key
+*.keys
 *.pem
+*.p8
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.csr
+*.jks
+*.keystore
+*.truststore
+*.asc
+*.gpg
+*.pgp
+*.kdbx
+*.ovpn
+.ssh/
+id_rsa*
+id_ed25519*
+*.enc
+*.aes
+*.vault
+*store.key
+auth-master.key
+portfolio-signing-key.pem
+portfolio-store.key
+.infotecs-academy/
+kubeconfig*
+.aws/
+.gcloud/
+.azure/
 
-# Артефакты сборки и временные файлы.
+# ------------------------------- локальные и зашифрованные данные (тома, не образ)
+/storage/
+storage/
+/react-app/.data/
+**/.data/
+/data/
+content.json.tmp
+
+# ------------------------------------------------- бэкапы, дампы, архивы, БД
+backup/
+backups/
+*.backup
+*.bak
+*.dump
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+*.mdb
+*.accdb
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.gz
+
+# --------------------------------------------------- почта и персональные данные
+*.eml
+*.msg
+*.mbox
+*.pst
+*.ost
+*.vcf
+*.ics
+*.mobileconfig
+/contacts-export/
+/address-book/
+/mail-export/
+/personal/
+/private/
+
+# ------------------------------------------------------------- артефакты и логи
 /build-react/
 /react-app/.ssr/
+/react-app/.vite/
 .tmp/
 **/.tmp/
 **/*.tmp
+*.log
+logs/
+coverage/
+dist/
 
-# Тесты и QA-скрипты нужны в репозитории, но не в образе.
+# -------------------------------------------------------- тесты и QA-скрипты
+# Нужны в репозитории, но не в образе.
 /react-app/tests/
 /react-app/portfolio/test/
 
-# Git, IDE, ОС.
+# ------------------------------------------------------------- git, IDE, ОС, ИИ
 .git/
 .gitignore
+.gitattributes
 .idea/
 .vscode/
+.claude/
+.cursor/
+.aider*
+.history/
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# Документация и дизайн-материалы нужны только в репозитории.
+# ------------------------------------------ документация и дизайн-материалы
+# Нужны только в репозитории, в образ не входят.
 docs/
 design/
 brendbook.md
 CHANGES.md
+README.md
+SECURITY.md

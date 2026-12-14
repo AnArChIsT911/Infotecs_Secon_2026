@@ -1,7 +1,7 @@
 /**
- * Регистрация участника: профиль, пароль и выбор канала подтверждения (почта
- * или звонок), затем код из 6 цифр. Аккаунт создаётся только после verify —
- * сервер возвращает профиль и открывает сессию (контракт 3.1).
+ * Регистрация участника: анкета и пароль → подключение приложения-аутентификатора
+ * (секрет + первый код). Аккаунт создаётся только после проверки кода — сервер
+ * возвращает профиль, резервные коды и открывает сессию.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -10,14 +10,11 @@ import { Icon } from "@/shared/ui/icons";
 import {
   OFFLINE_MESSAGE,
   getSession,
-  mergeChallenge,
-  registerResend,
   registerStart,
   registerVerify,
   setSessionUser,
   toChallenge,
-  type OtpChannel,
-  type OtpChallenge,
+  type AuthChallenge,
 } from "@/features/auth/api";
 import { ROLE_BY_ID, type RoleId } from "@/entities/career/model/career";
 import { useT } from "@/shared/i18n";
@@ -32,12 +29,12 @@ import {
   focusField,
 } from "@/features/auth/ui/fields";
 import {
-  ChannelChoice,
-  DevCodeNote,
-  OtpField,
-  OtpTarget,
-  ResendButton,
+  RecoveryCodesPanel,
+  TotpEnrollmentPanel,
+} from "@/features/auth/ui/totp-ui";
+import {
   challengeErrorText,
+  OtpField,
 } from "@/features/auth/ui/otp";
 
 const PERKS = [
@@ -118,12 +115,10 @@ export default function RegisterPage() {
   const [alert, setAlert] = useState("");
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"form" | "code">("form");
-  const [channel, setChannel] = useState<OtpChannel>("email");
-  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
+  const [challenge, setChallenge] = useState<AuthChallenge | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [resendBusy, setResendBusy] = useState(false);
-  const [resendStatus, setResendStatus] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [success, setSuccess] = useState(false);
   const successTitle = useRef<any>(null);
 
@@ -197,10 +192,6 @@ export default function RegisterPage() {
       applyError("password_confirm", validateField("password_confirm", nextValues));
     }
 
-    /* Канал «звонок» без валидного телефона недоступен — мягко возвращаем почту. */
-    if (name === "phone" && channel === "phone") {
-      if (!String(value || "").trim() || fieldError("phone", value)) setChannel("email");
-    }
   };
 
   const handleBlur = (event: any) => {
@@ -217,9 +208,6 @@ export default function RegisterPage() {
     setAlert("");
 
     const nextErrors = validateAll(values);
-    if (channel === "phone" && !String(values.phone || "").trim()) {
-      nextErrors.phone = "Для звонка нужен номер телефона.";
-    }
     setErrors(nextErrors);
 
     const firstInvalid = Object.keys(RULES).find((name) => nextErrors[name]);
@@ -245,7 +233,6 @@ export default function RegisterPage() {
         news: values.news === true,
         program: intent || "",
         program_role: intentRole?.id || "",
-        channel,
       });
     } catch {
       setBusy(false);
@@ -274,10 +261,8 @@ export default function RegisterPage() {
         return;
       }
       setChallenge(nextChallenge);
-      setChannel(nextChallenge.method);
       setCode("");
       setCodeError("");
-      setResendStatus("");
       setStep("code");
       return;
     }
@@ -363,7 +348,12 @@ export default function RegisterPage() {
     if (result.status === 200 && result.data && result.data.user) {
       setSessionUser(result.data.user);
       setValues((prev: any) => ({ ...prev, password: "", password_confirm: "" }));
-      setSuccess(true);
+      const codes = Array.isArray(result.data.recoveryCodes) ? result.data.recoveryCodes : null;
+      if (codes && codes.length) {
+        setRecoveryCodes(codes);
+      } else {
+        setSuccess(true);
+      }
       return;
     }
 
@@ -381,45 +371,12 @@ export default function RegisterPage() {
     setCodeError(OFFLINE_MESSAGE);
   };
 
-  const handleResend = async () => {
-    if (!challenge || resendBusy) return;
-    setResendBusy(true);
-    setResendStatus("");
-    setCodeError("");
-
-    let result;
-    try {
-      result = await registerResend(challenge.challengeId);
-    } catch {
-      setResendBusy(false);
-      setResendStatus(OFFLINE_MESSAGE);
-      return;
-    }
-
-    setResendBusy(false);
-    setCode("");
-
-    if (result.status === 200) {
-      setChallenge((prev) => mergeChallenge(prev, result.data));
-      setResendStatus("Код отправлен повторно.");
-      return;
-    }
-
-    if (result.status === 410) {
-      resetStep();
-      return;
-    }
-
-    setResendStatus(challengeErrorText(result, t) || OFFLINE_MESSAGE);
-  };
-
   const resetStep = () => {
     setStep("form");
     setChallenge(null);
     setCode("");
     setCodeError("");
     setAlert("");
-    setResendStatus("");
   };
 
   return (
@@ -483,7 +440,9 @@ export default function RegisterPage() {
           <p className="auth__lead">
             {step === "form"
               ? t("Заполните профиль — он понадобится для заявок на гранты, в акселератор и на стажировку.")
-              : t("Введите код из 6 цифр, который мы отправили. Аккаунт создаётся после подтверждения.")}
+              : t(
+                  "Подключите приложение-аутентификатор и введите первый код — аккаунт создаётся после подтверждения."
+                )}
           </p>
         </div>
 
@@ -641,23 +600,6 @@ export default function RegisterPage() {
                 </div>
               </fieldset>
 
-              <fieldset className="form__group">
-                <legend className="form__legend">
-                  <span className="form__legend-num">04</span> {t("Подтверждение аккаунта")}
-                </legend>
-                <ChannelChoice
-                  value={channel}
-                  onChange={setChannel}
-                  phoneAvailable={
-                    Boolean(String(values.phone || "").trim()) &&
-                    !fieldError("phone", values.phone)
-                  }
-                />
-                <p className="field__hint">
-                  {t("Код придёт на выбранный канал. Изменить его можно до отправки кода.")}
-                </p>
-              </fieldset>
-
               <div className="form__consents">
                 <CheckField
                   id="reg-agree"
@@ -704,7 +646,12 @@ export default function RegisterPage() {
             </form>
           </>
         ) : (
-          <form className="form auth-form auth-otp" noValidate onSubmit={handleVerify} hidden={success}>
+          <form
+            className="form auth-form auth-otp"
+            noValidate
+            onSubmit={handleVerify}
+            hidden={success || Boolean(recoveryCodes)}
+          >
             <div className="auth-otp__head">
               <button className="auth-back auth-otp__back" type="button" onClick={resetStep}>
                 <Icon name="arrowLeft" strokeWidth={1.8} />
@@ -713,9 +660,11 @@ export default function RegisterPage() {
               <span className="auth-step">{t("Шаг 2 из 2")}</span>
             </div>
 
-            <OtpTarget challenge={challenge} />
-
             <FormAlert message={alert} />
+
+            {challenge && challenge.totp ? (
+              <TotpEnrollmentPanel enrollment={challenge.totp} />
+            ) : null}
 
             <OtpField
               id="reg-code"
@@ -728,8 +677,6 @@ export default function RegisterPage() {
               disabled={busy}
             />
 
-            <DevCodeNote code={challenge ? challenge.devCode : undefined} />
-
             <button
               className={"btn btn--accent btn--lg btn--block auth-submit" + (busy ? " is-loading" : "")}
               type="submit"
@@ -740,14 +687,23 @@ export default function RegisterPage() {
               <Icon name="check" strokeWidth={2} />
             </button>
 
-            <div className="auth-otp__actions">
-              <ResendButton challenge={challenge} onResend={() => void handleResend()} busy={resendBusy} />
-              <p className="auth-otp__status" role="status">
-                {t(resendStatus)}
-              </p>
-            </div>
+            <p className="auth-otp__status" role="status">
+              {t(
+                "Код меняется каждые 30 секунд. Резервные коды появятся после подтверждения — сохраните их."
+              )}
+            </p>
           </form>
         )}
+
+        {recoveryCodes ? (
+          <RecoveryCodesPanel
+            codes={recoveryCodes}
+            onContinue={() => {
+              setRecoveryCodes(null);
+              setSuccess(true);
+            }}
+          />
+        ) : null}
 
         <AuthSuccess
           visible={success}
@@ -770,8 +726,8 @@ export default function RegisterPage() {
             </>
           }
         >
-          Канал подтверждён, профиль сохранён. Вы вошли — личный кабинет откроется
-          автоматически.
+          Приложение-аутентификатор подключено, профиль сохранён. Вы вошли — личный
+          кабинет откроется автоматически.
         </AuthSuccess>
       </section>
     </div>

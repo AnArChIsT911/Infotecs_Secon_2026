@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 
-import { api, rawRequest, startServer } from "./helpers.mjs";
+import { adminLogin, api, rawRequest, startServer } from "./helpers.mjs";
 
 const server = await startServer();
 
@@ -115,18 +115,9 @@ test("чужой Sec-Fetch-Site не обходит проверку", async () 
 });
 
 test("PUT /api/content с чужим Origin отклоняется даже при валидной сессии", async () => {
-  const login = await api(server.base, "/api/admin/login", {
-    method: "POST",
-    body: { email: "admin@example.org", password: "ChangeMe-12345" },
-  });
-  assert.equal(login.status, 200, login.text);
-
-  const verify = await api(server.base, "/api/admin/login/verify", {
-    method: "POST",
-    body: { challengeId: login.data.challengeId, code: login.data.devCode },
-  });
+  const { verify, cookie } = await adminLogin(server.base);
   assert.equal(verify.status, 200, verify.text);
-  const cookie = (verify.setCookie[0] || "").split(";")[0];
+  assert.ok(cookie);
 
   const foreign = await api(server.base, "/api/content", {
     method: "PUT",

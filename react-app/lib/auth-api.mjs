@@ -1,52 +1,31 @@
 #!/usr/bin/env node
 /* ============================================================================
-   ИнфоТеКС Академия — HTTP API авторизации и личного кабинета (2FA)
+   ИнфоТеКС Академия — HTTP API авторизации и личного кабинета.
 
-   Сценарии (контракт раздела 3.1–3.5):
+   Второй фактор — ТОЛЬКО приложение-аутентификатор (TOTP, RFC 6238).
+   Почта и звонок как каналы кодов не используются: код генерирует телефон,
+   внешние сервисы и интернет для входа не нужны.
 
-   Регистрация с подтверждением:
-     POST /api/auth/register/start   { first_name, last_name, email, phone,
-                                       organization, status, password, agree,
-                                       news, program, program_role, channel }
-       201 { ok, pending:true, challengeId, method, maskedTarget,
-             expiresIn, resendIn, devCode? }
-       409 адрес уже занят, 422 проверка полей, 429 лимит, 503 канал не настроен
-     POST /api/auth/register/verify  { challengeId, code }
-       200 { ok, user } + Set-Cookie сессии; 401/409/410
-     POST /api/auth/register/resend  { challengeId } → 200 { ok, expiresIn, resendIn }
+   POST /api/auth/register/start   анкета → секрет приложения (шаг 1)
+   POST /api/auth/register/verify  код из приложения → аккаунт + резервные коды + сессия
+   POST /api/auth/login            email + пароль → челлендж:
+                                     mode "verify" — аккаунт с TOTP, нужен код;
+                                     mode "enroll" — аккаунт без TOTP (старый),
+                                     приложение подключается при этом входе
+   POST /api/auth/login/verify     код → сессия (+ резервные коды при enroll)
+   POST /api/auth/recover/verify   email + код приложения/резервный + новый пароль
+   POST /api/auth/totp/recovery    перевыпуск резервных кодов (сессия + пароль + код)
+   GET  /api/auth/me               профиль по сессии
+   POST /api/auth/logout           выход
+   PUT/DELETE /api/auth/career     радар навыков в аккаунте
 
-   Вход с вторым фактором:
-     POST /api/auth/login   { email, password, remember, channel }
-       → 200 { ok, pending:true, challengeId, method, maskedTarget,
-               availableMethods, expiresIn, resendIn, devCode? }
-       401 общий текст при неверной паре (одинаковое время) — сессии ещё нет
-     POST /api/auth/login/verify { challengeId, code, remember } → 200 { ok, user } + cookie
-     POST /api/auth/login/resend { challengeId, channel } → 200 { ok, method, maskedTarget, ... }
-
-   Восстановление пароля:
-     POST /api/auth/recover/start  { email, channel } → всегда 200, анти-энумерация
-     POST /api/auth/recover/verify { challengeId, code, password } → 200 { ok };
-       пароль меняется, все сессии аккаунта уничтожаются
-
-   Телефон как второй фактор (в кабинете):
-     POST /api/auth/phone/start  { phone } → 200 { ok, pending:true, challengeId, ... }
-     POST /api/auth/phone/verify { challengeId, code } → 200 { ok, user }
-
-   Прочее:
-     GET  /api/auth/me             → 200 { ok, user } (или user:null)
-     POST /api/auth/logout         → 200 { ok } + очистка cookie
-     PUT  /api/auth/career         → 200 { ok, career }
-     DELETE /api/auth/career       → 200 { ok }
-
-   Правила:
-   - Открытый пароль не сохраняется нигде: на шаге start он сразу хешируется
-     scrypt и в pending-заявке лежит только хеш.
-   - Все mutating-запросы требуют same-origin (дополнительно к проверке
-     в server.mjs), JSON-тело не больше 16 КБ, ответы — Cache-Control: no-store
-     (заголовок ставит sendJson).
-   - Cookie сессии: HttpOnly, SameSite=Lax, Path=/, Secure при https.
-   - В логи уходят только случайные id аккаунта/челленджа; почта, телефон,
-     имя и код не логируются никогда.
+   Правила безопасности:
+   - открытый пароль нигде не сохраняется: на шаге старта он сразу хешируется;
+   - секрет TOTP и хеши резервных кодов живут в зашифрованном профиле;
+   - успешная проверка TOTP-шага записывается (lastStep) — повтор запрещён;
+   - резервные коды одноразовые, хранятся только SHA-256-хешами;
+   - все mutating-запросы требуют same-origin, JSON-тело ≤ 16 КБ;
+   - в логи не попадают почта, телефон, имена, коды и секреты.
    ========================================================================== */
 
 import {
@@ -56,14 +35,28 @@ import {
   findUserByEmail,
   hashPassword,
   setUserPassword,
-  setUserVerifiedPhone,
+  enableTotpForUser,
+  verifyTotpForUser,
+  setTotpRecoveryCodes,
+  normalizeTotp,
+  countRecoveryLeft,
   saveCareerForUser,
   deleteCareerForUser,
   VaultError
 } from "./auth-vault.mjs";
 import * as authSession from "./auth-session.mjs";
-import { createOtpService, maskTarget, OtpError } from "./otp-service.mjs";
-import { createDelivery } from "./otp-delivery.mjs";
+import {
+  ALGORITHM as TOTP_ALGORITHM,
+  DIGITS as TOTP_DIGITS,
+  ISSUER as TOTP_ISSUER,
+  PERIOD_SECONDS as TOTP_PERIOD,
+  formatSecret as formatTotpSecret,
+  generateRecoveryCodes,
+  generateSecret as generateTotpSecret,
+  hashRecoveryCode,
+  otpauthUrl as otpauthUrlForTOTP,
+  verifyTotpCode
+} from "./totp.mjs";
 import net from "node:net";
 import crypto from "node:crypto";
 
@@ -72,10 +65,10 @@ const WINDOW_MS = 15 * 60 * 1000;
 
 const LIMITS = {
   registerIp: 10,
-  loginIp: 10,
+  loginIp: 15,
   loginAccount: 10,
-  recoverIp: 5,
-  phoneUser: 5
+  recoverIp: 10,
+  totpRecovery: 10
 };
 
 const SECURITY_HEADERS = {
@@ -94,7 +87,6 @@ const PHONE_RE = /^\+?[0-9\s()-]{10,24}$/;
 const CONTROL_RE = /[\u0000-\u001f<>]/;
 const STATUSES = new Set(["student", "postgraduate", "staff", "company", "other"]);
 const PROGRAM_ROLES = new Set(["vipnet", "soc", "pentest", "kii", "crypto"]);
-const CHANNELS = new Set(["email", "phone"]);
 
 const FIELD_MESSAGES = {
   first_name: "Имя: только буквы, пробел или дефис, 2–60 символов.",
@@ -106,13 +98,13 @@ const FIELD_MESSAGES = {
   password: "Пароль: от 8 до 128 символов, хотя бы одна буква и одна цифра.",
   agree: "Нужно согласие на обработку персональных данных.",
   program: "Название программы: до 160 символов.",
-  program_role: "Неизвестная роль навигатора.",
-  channel: "Выберите способ подтверждения: почта или звонок."
+  program_role: "Неизвестная роль навигатора."
 };
 
-/* Обезличенная маска телефона для сценария восстановления: не показывает
-   последние цифры, чтобы по чужой почте нельзя было узнать часть номера. */
-const GENERIC_PHONE_MASK = "+* *** ***-**-**";
+/* Сроки жизни челленджей: анкета/подключение — 15 минут, вход — 5 минут. */
+const ENROLLMENT_TTL_MS = 15 * 60 * 1000;
+const LOGIN_TTL_MS = 5 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
 
 /* --------------------------------------------------------------- утилиты */
 
@@ -155,12 +147,7 @@ function cookieSecure() {
 }
 
 function sessionCookie(token, maxAge) {
-  const parts = [
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
-    "Path=/",
-    "HttpOnly",
-    "SameSite=Lax"
-  ];
+  const parts = [`${SESSION_COOKIE}=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax"];
   if (cookieSecure()) parts.push("Secure");
   if (maxAge) parts.push(`Max-Age=${maxAge}`);
   return parts.join("; ");
@@ -178,7 +165,7 @@ function clearSessionCookie() {
   return parts.join("; ");
 }
 
-/* Наружу отдаём только поля профиля, без хеша пароля и consent-служебки. */
+/* Наружу отдаём только поля профиля: без хеша пароля, секрета TOTP и хешей кодов. */
 function publicUser(user) {
   const verified =
     user && typeof user.verified === "object" && user.verified !== null
@@ -196,7 +183,9 @@ function publicUser(user) {
     program: user.program || "",
     programRole: user.programRole || "",
     career: user.career || null,
-    verified: { email: verified.email === true, phone: verified.phone === true }
+    verified: { email: verified.email === true, phone: verified.phone === true },
+    totpEnabled: normalizeTotp(user).enabled,
+    recoveryCodesLeft: countRecoveryLeft(user)
   };
 }
 
@@ -209,9 +198,9 @@ function isJson(req) {
 }
 
 /**
- * Строгая same-origin проверка (раздел 3): Origin совпадает с хостом запроса
- * либо Sec-Fetch-Site: same-origin. Не-браузерные клиенты без этих заголовков
- * допускаются — их отсекает отдельная проверка в server.mjs.
+ * Строгая same-origin проверка: Origin совпадает с хостом либо
+ * Sec-Fetch-Site: same-origin. Не-браузерные клиенты без этих заголовков
+ * допускаются (общая проверка в server.mjs строже для mutating /api/*).
  */
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -222,18 +211,21 @@ function sameOrigin(req) {
       return false;
     }
   }
-
   const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
   if (fetchSite) return fetchSite === "same-origin";
   return true;
 }
 
-/** IP клиента: за прокси — валидный X-Forwarded-For при TRUST_PROXY>=1. */
+/** IP клиента: за прокси — правый валидный X-Forwarded-For при TRUST_PROXY>=1. */
 function clientIp(req) {
   const trustProxy = Number(process.env.TRUST_PROXY || 0) >= 1;
   if (trustProxy) {
-    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-    if (net.isIP(forwarded)) return forwarded;
+    const forwarded = String(req.headers["x-forwarded-for"] || "");
+    const parts = forwarded.split(",");
+    for (let index = parts.length - 1; index >= 0; index -= 1) {
+      const candidate = parts[index].trim().replace(/^::ffff:/, "");
+      if (net.isIP(candidate)) return candidate;
+    }
   }
   const remote = req.socket && req.socket.remoteAddress;
   return remote ? String(remote).replace(/^::ffff:/, "") : "";
@@ -255,42 +247,46 @@ function readJsonBody(req, maxBytes = MAX_BODY) {
     }
 
     let size = 0;
-    let tooLarge = false;
+    let settled = false;
     const chunks = [];
 
+    function fail(error) {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    }
+
     req.on("data", (chunk) => {
-      if (tooLarge) return; /* остаток запроса дочитываем и выбрасываем */
+      if (settled) return;
       size += chunk.length;
       if (size > maxBytes) {
-        tooLarge = true;
-        reject(httpFail(413, "Слишком большой запрос", "PAYLOAD_TOO_LARGE"));
+        fail(httpFail(413, "Слишком большой запрос", "PAYLOAD_TOO_LARGE"));
         return;
       }
       chunks.push(chunk);
     });
 
     req.on("end", () => {
-      if (tooLarge) return;
+      if (settled) return;
+      settled = true;
       const raw = Buffer.concat(chunks).toString("utf8").trim();
       if (!raw) {
-        reject(httpFail(400, "Пустое тело запроса", "EMPTY_BODY"));
+        resolve({});
         return;
       }
-      let payload;
       try {
-        payload = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          reject(httpFail(400, "Тело запроса должно быть JSON-объектом", "BODY_NOT_OBJECT"));
+          return;
+        }
+        resolve(parsed);
       } catch {
-        reject(httpFail(400, "Тело запроса — не JSON", "BAD_JSON"));
-        return;
+        reject(httpFail(400, "Тело запроса — не JSON", "BODY_NOT_JSON"));
       }
-      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-        reject(httpFail(400, "Некорректный запрос", "BAD_PAYLOAD"));
-        return;
-      }
-      resolve(payload);
     });
 
-    req.on("error", () => reject(httpFail(400, "Не удалось прочитать запрос", "STREAM_ERROR")));
+    req.on("error", () => fail(httpFail(400, "Не удалось прочитать запрос", "STREAM_ERROR")));
   });
 }
 
@@ -305,7 +301,7 @@ function passwordStrongEnough(password) {
   );
 }
 
-/** Валидация анкеты регистрации (как раньше) + запрет <> и control-символов. */
+/** Валидация анкеты регистрации. */
 function validateRegistration(payload) {
   const errors = [];
   const value = {};
@@ -382,23 +378,8 @@ function validateRegistration(payload) {
   }
 
   value.news = payload.news === true;
-
-  /* Канал подтверждения: почта (по умолчанию) или звонок. */
-  const channel = payload.channel === undefined || payload.channel === null || payload.channel === ""
-    ? "email"
-    : String(payload.channel);
-  if (!CHANNELS.has(channel)) {
-    fail("channel");
-  } else if (channel === "phone" && !value.phone) {
-    fail("phone", "Для подтверждения звонком укажите номер телефона.");
-  } else {
-    value.channel = channel;
-  }
-
   return { ok: errors.length === 0, errors, value };
 }
-
-/* ------------------------------------------------------- ограничитель частоты */
 
 function createRateLimiter(now = () => Date.now()) {
   const buckets = new Map();
@@ -435,25 +416,52 @@ function createRateLimiter(now = () => Date.now()) {
 /* ---------------------------------------------------------------- фабрика API */
 
 /**
- * Создаёт обработчик /api/auth/*. Всё состояние (pending-регистрации и лимиты)
- * изолировано, поэтому тесты поднимают свой экземпляр.
+ * Создаёт обработчик /api/auth/*. Состояние (челленджи и лимиты) изолировано,
+ * поэтому тесты поднимают свой экземпляр.
  *
- * @param {{otpService?: object, delivery?: object, logger?: object,
- *          now?: () => number}} options
+ * @param {{logger?: object, now?: () => number}} options
  */
-export function createAuthApi({ otpService = null, delivery = null, logger = DEFAULT_LOGGER, now } = {}) {
+export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
+  const clock = now || (() => Date.now());
   const limiter = createRateLimiter(now);
-  /* pending-регистрации: emailIndex → challengeId (замена старой заявки). */
+
+  /* Регистрация: challengeId → заявка + секрет TOTP до подтверждения кодом. */
   const pendingRegistrations = new Map();
+  /* Вход: challengeId → пользователь, режим (verify/enroll), секрет для enroll. */
+  const loginChallenges = new Map();
 
-  let otp = otpService;
-
-  function getOtp() {
-    if (!otp) {
-      const sender = delivery || createDelivery({ logger });
-      otp = createOtpService({ delivery: sender, logger });
+  function purge() {
+    const moment = clock();
+    for (const [id, entry] of pendingRegistrations) {
+      if (entry.expiresAt <= moment) pendingRegistrations.delete(id);
     }
-    return otp;
+    for (const [id, entry] of loginChallenges) {
+      if (entry.expiresAt <= moment) loginChallenges.delete(id);
+    }
+    for (const map of [pendingRegistrations, loginChallenges]) {
+      while (map.size > 5000) {
+        const first = map.keys().next().value;
+        if (first === undefined) break;
+        map.delete(first);
+      }
+    }
+  }
+
+  function enrollment(secret, account) {
+    return {
+      method: "authenticator",
+      credential: "totp",
+      totp: {
+        secret: formatTotpSecret(secret),
+        secretRaw: secret,
+        otpauthUrl: otpauthUrlForTOTP(secret, account),
+        issuer: TOTP_ISSUER,
+        account,
+        digits: TOTP_DIGITS,
+        period: TOTP_PERIOD,
+        algorithm: TOTP_ALGORITHM
+      }
+    };
   }
 
   /* ------------------------------------------------------------ ответы */
@@ -469,36 +477,10 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
     sendJson(res, status, body, { ...SECURITY_HEADERS, ...headers });
   }
 
-  /** Ошибка OTP → ответ по контракту: код, попытки, Retry-After. */
-  function sendOtpFail(res, sendJson, error) {
-    let code = error.code || "OTP_INVALID";
-    let status = error.status || 400;
-
-    /* Контракт 3.1: «истёк/нет» — 410 с кодом OTP_EXPIRED. */
-    if (code === "OTP_NOT_FOUND") {
-      code = "OTP_EXPIRED";
-      status = 410;
-    }
-
-    const extra = {};
-    if (error.attemptsLeft !== undefined) extra.attemptsLeft = error.attemptsLeft;
-
-    const headers = { ...SECURITY_HEADERS };
-    if (error.retryAfter) headers["Retry-After"] = String(error.retryAfter);
-
-    sendFail(res, sendJson, status, error.message, code, extra, headers);
-  }
-
   function rateLimited(res, sendJson, retryAfter) {
-    sendFail(
-      res,
-      sendJson,
-      429,
-      "Слишком много попыток. Попробуйте позже.",
-      "RATE_LIMITED",
-      {},
-      { ...SECURITY_HEADERS, "Retry-After": String(retryAfter || 60) }
-    );
+    sendFail(res, sendJson, 429, "Слишком много попыток. Попробуйте позже.", "RATE_LIMITED", {
+      retryAfter: Number(retryAfter) || 60
+    }, { ...SECURITY_HEADERS, "Retry-After": String(retryAfter || 60) });
   }
 
   function assertOrigin(req, res, sendJson) {
@@ -517,30 +499,37 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
     const token = readSessionToken(req);
     const session = authSession.getSession(token);
     if (!session) {
-      sendFail(
-        res,
-        sendJson,
-        401,
-        message || "Войдите в аккаунт, чтобы продолжить.",
-        "UNAUTHORIZED"
-      );
+      sendFail(res, sendJson, 401, message || "Войдите в аккаунт, чтобы продолжить.", "UNAUTHORIZED");
       return null;
     }
     return { token, session };
   }
 
-  function finishLogin(res, sendJson, user, remember) {
+  function codeError(res, sendJson, attemptsLeft, message) {
+    const text =
+      attemptsLeft > 0 ? message : "Слишком много неверных кодов. Начните заново.";
+    return sendFail(
+      res,
+      sendJson,
+      401,
+      text,
+      attemptsLeft > 0 ? "OTP_INVALID" : "OTP_ATTEMPTS",
+      { attemptsLeft }
+    );
+  }
+
+  function finishLogin(res, sendJson, user, remember, extra = {}) {
     const session = authSession.createSession(user.id, remember === true);
     sendOk(
       res,
       sendJson,
       200,
-      { user: publicUser(user) },
+      { user: publicUser(user), ...extra },
       { "Set-Cookie": sessionCookie(session.token, session.maxAge) }
     );
   }
 
-  /* ------------------------------------------------- регистрация 3.1 */
+  /* ------------------------------------------------- регистрация */
 
   async function registerStart(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
@@ -562,20 +551,12 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
       );
     }
 
-    const { channel, password } = checked.value;
-
     if (await findUserByEmail(checked.value.email)) {
-      return sendFail(
-        res,
-        sendJson,
-        409,
-        "Аккаунт с этим адресом уже существует.",
-        "EMAIL_TAKEN"
-      );
+      return sendFail(res, sendJson, 409, "Аккаунт с этим адресом уже существует.", "EMAIL_TAKEN");
     }
 
     /* Пароль хешируется сразу: в памяти и в челлендже только хеш. */
-    const passwordHash = await hashPassword(password);
+    const passwordHash = await hashPassword(checked.value.password);
     const registration = {
       firstName: checked.value.firstName,
       lastName: checked.value.lastName,
@@ -587,39 +568,27 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
       programRole: checked.value.programRole || "",
       news: checked.value.news
     };
-    const verified =
-      channel === "email" ? { email: true, phone: false } : { email: false, phone: true };
-    const target = channel === "email" ? registration.email : registration.phone;
 
-    /* Повторный start с той же почтой заменяет прежнюю pending-заявку. */
-    const pendingKey = hashKey(registration.email);
-    const previous = pendingRegistrations.get(pendingKey);
-    if (previous) getOtp().drop(previous);
-
-    const descriptor = await getOtp().issue({
-      purpose: "register",
-      channel,
-      target,
-      payload: { registration, passwordHash, verified },
-      ip
+    purge();
+    const secret = generateTotpSecret();
+    const challengeId = crypto.randomBytes(18).toString("base64url");
+    pendingRegistrations.set(challengeId, {
+      registration,
+      passwordHash,
+      secret,
+      attempts: 0,
+      maxAttempts: MAX_ATTEMPTS,
+      createdAt: clock(),
+      expiresAt: clock() + ENROLLMENT_TTL_MS
     });
 
-    pendingRegistrations.set(pendingKey, descriptor.challengeId);
-    /* Карта pending-заявок не должна расти бесконечно при переборе почт. */
-    if (pendingRegistrations.size > 5000) {
-      const oldest = pendingRegistrations.keys().next().value;
-      if (oldest !== undefined) pendingRegistrations.delete(oldest);
-    }
-    logger.info(`регистрация: код отправлен, челлендж ${descriptor.challengeId}`);
-
+    logger.info(`регистрация: выдан секрет приложения, челлендж ${challengeId}`);
     sendOk(res, sendJson, 201, {
       pending: true,
-      challengeId: descriptor.challengeId,
-      method: descriptor.channel,
-      maskedTarget: descriptor.maskedTarget,
-      expiresIn: descriptor.expiresIn,
-      resendIn: descriptor.resendIn,
-      ...(descriptor.devCode ? { devCode: descriptor.devCode } : {})
+      challengeId,
+      mode: "enroll",
+      ...enrollment(secret, registration.email),
+      expiresIn: Math.ceil(ENROLLMENT_TTL_MS / 1000)
     });
   }
 
@@ -627,36 +596,42 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
 
     const ip = clientIp(req);
+    const limit = limiter.take(`register-verify:${ip}`, LIMITS.registerIp * 2);
+    if (!limit.allowed) return rateLimited(res, sendJson, limit.retryAfter);
+
     const payload = await readJsonBody(req);
     const challengeId = text(payload.challengeId);
-    if (!challengeId) {
-      return sendFail(res, sendJson, 422, "Не передан идентификатор подтверждения.", "CHALLENGE_REQUIRED");
+    const code = String(payload.code || "").trim();
+    if (!challengeId || !code) {
+      return sendFail(res, sendJson, 422, "Введите код подтверждения.", "CODE_REQUIRED");
     }
 
-    const { challenge } = await getOtp().verify({
-      challengeId,
-      code: payload.code,
-      purpose: "register",
-      ip
-    });
-
-    const pending = challenge.payload;
-    if (!pending || !pending.registration || !pending.passwordHash) {
-      return sendFail(
-        res,
-        sendJson,
-        410,
-        "Код истёк. Запросите новый.",
-        "OTP_EXPIRED"
-      );
+    purge();
+    const pending = pendingRegistrations.get(challengeId);
+    if (!pending || pending.expiresAt <= clock()) {
+      pendingRegistrations.delete(challengeId);
+      return sendFail(res, sendJson, 410, "Время подключения истекло. Начните заново.", "OTP_EXPIRED");
     }
 
+    const check = verifyTotpCode(pending.secret, code, { now: clock() });
+    if (!check.ok) {
+      pending.attempts += 1;
+      const attemptsLeft = Math.max(0, pending.maxAttempts - pending.attempts);
+      if (attemptsLeft === 0) pendingRegistrations.delete(challengeId);
+      return codeError(res, sendJson, attemptsLeft, "Неверный код из приложения.");
+    }
+
+    const recoveryCodes = generateRecoveryCodes();
     let user;
     try {
       const created = await registerUser({
         ...pending.registration,
         passwordHash: pending.passwordHash,
-        verified: pending.verified
+        verified: { email: false, phone: false },
+        totp: {
+          secret: pending.secret,
+          recoveryHashes: recoveryCodes.map((item) => hashRecoveryCode(item))
+        }
       });
       user = await getUserById(created.id);
     } catch (error) {
@@ -666,33 +641,13 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
       throw error;
     }
 
+    pendingRegistrations.delete(challengeId);
     if (!user) throw new Error("Аккаунт не найден после регистрации");
-
-    pendingRegistrations.delete(hashKey(user.email));
-    logger.info(`регистрация: аккаунт ${user.id} сохранён в зашифрованном виде`);
-    /* Регистрация сразу открывает кабинет — как и раньше. */
-    finishLogin(res, sendJson, user, true);
+    logger.info(`регистрация: аккаунт ${user.id} создан (приложение-аутентификатор)`);
+    finishLogin(res, sendJson, user, true, { recoveryCodes, method: "authenticator" });
   }
 
-  async function registerResend(req, res, sendJson) {
-    if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
-
-    const ip = clientIp(req);
-    const payload = await readJsonBody(req);
-    const challengeId = text(payload.challengeId);
-    if (!challengeId) {
-      return sendFail(res, sendJson, 422, "Не передан идентификатор подтверждения.", "CHALLENGE_REQUIRED");
-    }
-
-    const descriptor = await getOtp().resend({ challengeId, purpose: "register", ip });
-    sendOk(res, sendJson, 200, {
-      expiresIn: descriptor.expiresIn,
-      resendIn: descriptor.resendIn,
-      ...(descriptor.devCode ? { devCode: descriptor.devCode } : {})
-    });
-  }
-
-  /* ------------------------------------------------------- вход 3.2 */
+  /* ------------------------------------------------------- вход */
 
   async function login(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
@@ -705,48 +660,42 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
     const email = text(payload.email).toLowerCase();
     const password = typeof payload.password === "string" ? payload.password : "";
     const remember = payload.remember === true;
-    const requestedChannel = payload.channel === "phone" ? "phone" : "email";
 
-    /* Лимит и на аккаунт: перебор паролей по одной почте с разных IP. */
     const accountLimit = limiter.take(`login-account:${hashKey(email)}`, LIMITS.loginAccount);
     if (!accountLimit.allowed) return rateLimited(res, sendJson, accountLimit.retryAfter);
 
-    /* Время ответа одинаково для «нет аккаунта» и «неверный пароль»: */
-    /* vault при отсутствии записи делает scrypt по фиктивному хешу. */
+    /* Время ответа одинаково для «нет аккаунта» и «неверный пароль». */
     const user = await authenticateUser(email, password);
     if (!user) {
       return sendFail(res, sendJson, 401, "Неверная почта или пароль.", "INVALID_CREDENTIALS");
     }
 
-    const availableMethods = ["email"];
-    if (user.verified && user.verified.phone && user.phone) availableMethods.push("phone");
+    purge();
+    const challengeId = crypto.randomBytes(18).toString("base64url");
+    const totp = normalizeTotp(user);
+    const mode = totp.enabled ? "verify" : "enroll";
+    const secret = mode === "enroll" ? generateTotpSecret() : "";
 
-    const method =
-      requestedChannel === "phone" && availableMethods.includes("phone") ? "phone" : "email";
-    const targets = { email: user.email };
-    if (user.phone) targets.phone = user.phone;
-
-    const descriptor = await getOtp().issue({
-      purpose: "login",
-      channel: method,
-      target: targets[method],
-      targets,
-      payload: { userId: user.id, remember },
+    loginChallenges.set(challengeId, {
       userId: user.id,
-      ip
+      email: user.email,
+      remember,
+      mode,
+      secret,
+      attempts: 0,
+      maxAttempts: MAX_ATTEMPTS,
+      createdAt: clock(),
+      expiresAt: clock() + LOGIN_TTL_MS
     });
 
-    logger.info(`вход: пароль верный, челлендж ${descriptor.challengeId}`);
-
+    logger.info(`вход: пароль верный, режим ${mode}, челлендж ${challengeId}`);
     sendOk(res, sendJson, 200, {
       pending: true,
-      challengeId: descriptor.challengeId,
-      method: descriptor.channel,
-      maskedTarget: descriptor.maskedTarget,
-      availableMethods,
-      expiresIn: descriptor.expiresIn,
-      resendIn: descriptor.resendIn,
-      ...(descriptor.devCode ? { devCode: descriptor.devCode } : {})
+      challengeId,
+      mode,
+      recoveryAllowed: mode === "verify",
+      expiresIn: Math.ceil(LOGIN_TTL_MS / 1000),
+      ...(mode === "enroll" ? enrollment(secret, user.email) : {})
     });
   }
 
@@ -754,64 +703,80 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
 
     const ip = clientIp(req);
+    const limit = limiter.take(`login-verify:${ip}`, LIMITS.loginIp * 2);
+    if (!limit.allowed) return rateLimited(res, sendJson, limit.retryAfter);
+
     const payload = await readJsonBody(req);
     const challengeId = text(payload.challengeId);
-    if (!challengeId) {
-      return sendFail(res, sendJson, 422, "Не передан идентификатор подтверждения.", "CHALLENGE_REQUIRED");
+    const code = String(payload.code || "").trim();
+    if (!challengeId || !code) {
+      return sendFail(res, sendJson, 422, "Введите код подтверждения.", "CODE_REQUIRED");
     }
 
-    const { challenge } = await getOtp().verify({
-      challengeId,
-      code: payload.code,
-      purpose: "login",
-      ip
-    });
+    purge();
+    const challenge = loginChallenges.get(challengeId);
+    if (!challenge || challenge.expiresAt <= clock()) {
+      loginChallenges.delete(challengeId);
+      return sendFail(res, sendJson, 410, "Вход устарел. Начните заново.", "LOGIN_EXPIRED");
+    }
 
-    const userId = challenge.userId || (challenge.payload && challenge.payload.userId);
-    const user = await getUserById(userId);
+    const user = await getUserById(challenge.userId);
     if (!user) {
-      return sendFail(
+      loginChallenges.delete(challengeId);
+      return sendFail(res, sendJson, 401, "Вход устарел. Начните заново.", "LOGIN_EXPIRED");
+    }
+
+    /* Первичное подключение приложения у старого аккаунта. */
+    if (challenge.mode === "enroll") {
+      const check = verifyTotpCode(challenge.secret, code, { now: clock() });
+      if (!check.ok) {
+        challenge.attempts += 1;
+        const attemptsLeft = Math.max(0, challenge.maxAttempts - challenge.attempts);
+        if (attemptsLeft === 0) loginChallenges.delete(challengeId);
+        return codeError(res, sendJson, attemptsLeft, "Неверный код из приложения.");
+      }
+
+      const recoveryCodes = generateRecoveryCodes();
+      await enableTotpForUser(
+        user.id,
+        challenge.secret,
+        recoveryCodes.map((item) => hashRecoveryCode(item))
+      );
+      loginChallenges.delete(challengeId);
+      const updated = await getUserById(user.id);
+      logger.info(`вход: аккаунт ${user.id} подключил приложение и вошёл`);
+      return finishLogin(res, sendJson, updated, challenge.remember, {
+        recoveryCodes,
+        method: "authenticator",
+        totpEnabled: true
+      });
+    }
+
+    /* Обычная проверка кода (или резервного кода). */
+    const result = await verifyTotpForUser(user.id, code, { now: clock() });
+    if (!result.ok) {
+      challenge.attempts += 1;
+      const attemptsLeft = Math.max(0, challenge.maxAttempts - challenge.attempts);
+      if (attemptsLeft === 0) loginChallenges.delete(challengeId);
+      return codeError(
         res,
         sendJson,
-        401,
-        "Вход устарел. Начните заново.",
-        "LOGIN_EXPIRED"
+        attemptsLeft,
+        "Неверный код. Проверьте приложение или резервный код."
       );
     }
 
-    const remember =
-      payload.remember === true ||
-      (challenge.payload && challenge.payload.remember === true);
-
-    logger.info(`вход: аккаунт ${user.id} подтвердил код`);
-    finishLogin(res, sendJson, user, remember);
-  }
-
-  async function loginResend(req, res, sendJson) {
-    if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
-
-    const ip = clientIp(req);
-    const payload = await readJsonBody(req);
-    const challengeId = text(payload.challengeId);
-    if (!challengeId) {
-      return sendFail(res, sendJson, 422, "Не передан идентификатор подтверждения.", "CHALLENGE_REQUIRED");
-    }
-
-    const channel = payload.channel === "phone" || payload.channel === "email" ? payload.channel : null;
-    const descriptor = await getOtp().resend({ challengeId, channel, purpose: "login", ip });
-
-    sendOk(res, sendJson, 200, {
-      method: descriptor.channel,
-      maskedTarget: descriptor.maskedTarget,
-      expiresIn: descriptor.expiresIn,
-      resendIn: descriptor.resendIn,
-      ...(descriptor.devCode ? { devCode: descriptor.devCode } : {})
+    loginChallenges.delete(challengeId);
+    logger.info(`вход: аккаунт ${user.id} подтвердил код приложения`);
+    finishLogin(res, sendJson, user, challenge.remember, {
+      method: result.method,
+      recoveryCodesLeft: result.recoveryLeft
     });
   }
 
-  /* ------------------------------------------ восстановление пароля 3.3 */
+  /* ------------------------------------------ восстановление пароля (TOTP) */
 
-  async function recoverStart(req, res, sendJson) {
+  async function recoverVerify(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
 
     const ip = clientIp(req);
@@ -820,215 +785,102 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
 
     const payload = await readJsonBody(req);
     const email = text(payload.email).toLowerCase();
-    const requestedChannel = payload.channel === "phone" ? "phone" : "email";
+    const code = String(payload.code || "").trim();
+    const password = typeof payload.password === "string" ? payload.password : "";
 
-    /* Анти-энумерация: для неизвестной почты ответ тот же, но код никуда
-       не уходит и verify всегда отвечает «неверный код». */
-    const user = EMAIL_RE.test(email) ? await findUserByEmail(email) : null;
-
-    let descriptor;
-    /* Маска не должна выдавать существование аккаунта и лишние цифры телефона:
-       для почты маскируем сам введённый адрес (он и так известен клиенту),
-       для звонка — обезличенный шаблон без последних цифр. */
-    const maskedTarget = requestedChannel === "phone" ? GENERIC_PHONE_MASK : maskTarget("email", email);
-
-    if (user) {
-      const phoneAvailable = Boolean(user.verified && user.verified.phone && user.phone);
-      const method = requestedChannel === "phone" && phoneAvailable ? "phone" : "email";
-      const target = method === "email" ? user.email : user.phone;
-      const targets = { email: user.email };
-      if (user.phone) targets.phone = user.phone;
-
-      descriptor = await getOtp().issue({
-        purpose: "recover",
-        channel: method,
-        target,
-        targets,
-        payload: { userId: user.id },
-        userId: user.id,
-        ip,
-        waitForDelivery: false,
-        allowUndelivered: true
-      });
-    } else {
-      const placeholder =
-        requestedChannel === "phone" ? "+70000000000" : "hidden@example.invalid";
-      descriptor = await getOtp().issue({
-        purpose: "recover",
-        channel: requestedChannel,
-        target: placeholder,
-        payload: null,
-        ip,
-        deliver: false,
-        dummy: true,
-        allowUndelivered: true
+    if (!EMAIL_RE.test(email) || !code) {
+      return sendFail(res, sendJson, 422, "Укажите почту и код из приложения.", "VALIDATION_FAILED");
+    }
+    if (!passwordStrongEnough(password)) {
+      return sendFail(res, sendJson, 422, "Пароль: от 8 до 128 символов, буква и цифра.", "VALIDATION_FAILED", {
+        details: [{ field: "password", message: FIELD_MESSAGES.password }]
       });
     }
 
-    logger.info(`восстановление: челлендж ${descriptor.challengeId}`);
+    const user = await findUserByEmail(email);
+    if (!user || !normalizeTotp(user).enabled) {
+      /* Единый ответ: не раскрываем, есть ли аккаунт и подключён ли TOTP. */
+      return sendFail(res, sendJson, 401, "Неверный код подтверждения.", "OTP_INVALID");
+    }
 
-    sendOk(res, sendJson, 200, {
-      pending: true,
-      challengeId: descriptor.challengeId,
-      method: descriptor.channel,
-      maskedTarget,
-      expiresIn: descriptor.expiresIn,
-      resendIn: descriptor.resendIn,
-      ...(descriptor.devCode ? { devCode: descriptor.devCode } : {})
-    });
+    const result = await verifyTotpForUser(user.id, code, { now: clock() });
+    if (!result.ok) {
+      return sendFail(res, sendJson, 401, "Неверный код подтверждения.", "OTP_INVALID");
+    }
+
+    await setUserPassword(user.id, password);
+    authSession.destroySessionsForUser?.(user.id);
+    logger.info(`восстановление: пароль аккаунта ${user.id} изменён`);
+    sendOk(res, sendJson, 200, { email: user.email });
   }
 
-  async function recoverVerify(req, res, sendJson) {
+  /* --------------------------------------- резервные коды (в кабинете) */
+
+  async function rotateRecoveryCodes(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
 
-    const ip = clientIp(req);
-    const payload = await readJsonBody(req);
-    const challengeId = text(payload.challengeId);
-    if (!challengeId) {
-      return sendFail(res, sendJson, 422, "Не передан идентификатор подтверждения.", "CHALLENGE_REQUIRED");
-    }
-    if (!passwordStrongEnough(payload.password)) {
-      return sendFail(
-        res,
-        sendJson,
-        422,
-        "Проверьте поля формы: данные не прошли проверку.",
-        "VALIDATION_FAILED",
-        { details: [{ field: "password", message: FIELD_MESSAGES.password }] }
-      );
-    }
-
-    const { challenge } = await getOtp().verify({
-      challengeId,
-      code: payload.code,
-      purpose: "recover",
-      ip
-    });
-
-    const userId = challenge.userId || (challenge.payload && challenge.payload.userId);
-    if (!userId) {
-      return sendFail(res, sendJson, 401, "Неверный код подтверждения.", "OTP_INVALID", {
-        attemptsLeft: 0
-      });
-    }
-
-    /* Смена пароля + уничтожение всех живых сессий аккаунта (в auth-vault). */
-    await setUserPassword(userId, payload.password);
-    logger.info(`пароль изменён: аккаунт ${userId}`);
-
-    sendOk(res, sendJson, 200, {});
-  }
-
-  /* -------------------------------------------- подтверждение телефона 3.4 */
-
-  async function phoneStart(req, res, sendJson) {
-    if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
-
-    const auth = requireSession(req, res, sendJson, "Войдите в аккаунт, чтобы подтвердить телефон.");
+    const auth = requireSession(req, res, sendJson, "Войдите в аккаунт, чтобы обновить коды.");
     if (!auth) return;
 
     const ip = clientIp(req);
-    const limit = limiter.take(`phone-user:${auth.session.userId}`, LIMITS.phoneUser);
+    const limit = limiter.take(`totp-recovery:${ip}`, LIMITS.totpRecovery);
     if (!limit.allowed) return rateLimited(res, sendJson, limit.retryAfter);
 
     const payload = await readJsonBody(req);
-    const phone = text(payload.phone);
-    if (!PHONE_RE.test(phone) || CONTROL_RE.test(phone)) {
-      return sendFail(
-        res,
-        sendJson,
-        422,
-        "Проверьте поля формы: данные не прошли проверку.",
-        "VALIDATION_FAILED",
-        { details: [{ field: "phone", message: FIELD_MESSAGES.phone }] }
-      );
+    const password = typeof payload.password === "string" ? payload.password : "";
+    const code = String(payload.code || "").trim();
+    if (!password || !code) {
+      return sendFail(res, sendJson, 422, "Нужны пароль и код из приложения.", "VALIDATION_FAILED");
     }
 
-    const descriptor = await getOtp().issue({
-      purpose: "phone-verify",
-      channel: "phone",
-      target: phone,
-      targets: { phone },
-      payload: { userId: auth.session.userId, phone },
-      userId: auth.session.userId,
-      ip
-    });
+    const user = await getUserById(auth.session.userId);
+    if (!user) return sendFail(res, sendJson, 401, "Аккаунт не найден.", "UNAUTHORIZED");
 
-    logger.info(`телефон: код вызова выдан, челлендж ${descriptor.challengeId}`);
-
-    sendOk(res, sendJson, 200, {
-      pending: true,
-      challengeId: descriptor.challengeId,
-      maskedTarget: descriptor.maskedTarget,
-      expiresIn: descriptor.expiresIn,
-      resendIn: descriptor.resendIn,
-      ...(descriptor.devCode ? { devCode: descriptor.devCode } : {})
-    });
-  }
-
-  async function phoneVerify(req, res, sendJson) {
-    if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
-
-    const auth = requireSession(req, res, sendJson, "Войдите в аккаунт, чтобы подтвердить телефон.");
-    if (!auth) return;
-
-    const ip = clientIp(req);
-    const payload = await readJsonBody(req);
-    const challengeId = text(payload.challengeId);
-    if (!challengeId) {
-      return sendFail(res, sendJson, 422, "Не передан идентификатор подтверждения.", "CHALLENGE_REQUIRED");
+    const verified = await authenticateUser(user.email, password);
+    if (!verified) {
+      return sendFail(res, sendJson, 401, "Неверный пароль.", "INVALID_PASSWORD");
     }
 
-    const { challenge } = await getOtp().verify({
-      challengeId,
-      code: payload.code,
-      purpose: "phone-verify",
-      userId: auth.session.userId,
-      ip
-    });
+    const result = await verifyTotpForUser(user.id, code, { now: clock() });
+    if (!result.ok) {
+      return sendFail(res, sendJson, 401, "Неверный код. Введите код из приложения или резервный код.", "OTP_INVALID");
+    }
 
-    const phone = challenge.payload && challenge.payload.phone;
-    if (!phone) throw new Error("В челлендже нет телефона");
-
-    const user = await setUserVerifiedPhone(auth.session.userId, phone);
-    logger.info(`телефон подтверждён: аккаунт ${user.id}`);
-
-    sendOk(res, sendJson, 200, { user: publicUser(user) });
+    const recoveryCodes = generateRecoveryCodes();
+    await setTotpRecoveryCodes(
+      user.id,
+      recoveryCodes.map((item) => hashRecoveryCode(item))
+    );
+    logger.info(`второй фактор: резервные коды перевыпущены, аккаунт ${user.id}`);
+    sendOk(res, sendJson, 200, { recoveryCodes });
   }
 
-  /* --------------------------------------------- прочее авторизации 3.5 */
+  /* ------------------------------------------------ прочие методы */
 
   async function me(req, res, sendJson) {
     const token = readSessionToken(req);
     const session = authSession.getSession(token);
-
-    /* Нет сессии — это не ошибка: клиент просто покажет экран входа. */
     if (!session) {
-      sendOk(res, sendJson, 200, { user: null });
-      return;
+      return sendOk(res, sendJson, 200, { user: null });
     }
-
     const user = await getUserById(session.userId);
     if (!user) {
       authSession.destroySession(token);
-      sendOk(res, sendJson, 200, { user: null });
-      return;
+      return sendOk(res, sendJson, 200, { user: null }, { "Set-Cookie": clearSessionCookie() });
     }
-
     sendOk(res, sendJson, 200, { user: publicUser(user) });
   }
 
   async function logout(req, res, sendJson) {
+    if (!assertOrigin(req, res, sendJson)) return;
     authSession.destroySession(readSessionToken(req));
     sendOk(res, sendJson, 200, {}, { "Set-Cookie": clearSessionCookie() });
   }
 
   async function saveCareer(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson) || !assertJson(req, res, sendJson)) return;
-
     const auth = requireSession(req, res, sendJson, "Войдите в аккаунт, чтобы сохранить радар.");
     if (!auth) return;
-
     const payload = await readJsonBody(req);
     const career = await saveCareerForUser(auth.session.userId, payload);
     sendOk(res, sendJson, 200, { career });
@@ -1036,10 +888,8 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
 
   async function deleteCareer(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson)) return;
-
     const auth = requireSession(req, res, sendJson, "Войдите в аккаунт, чтобы удалить радар.");
     if (!auth) return;
-
     try {
       await deleteCareerForUser(auth.session.userId);
     } catch (error) {
@@ -1056,14 +906,10 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
   const ROUTES = new Map([
     ["/api/auth/register/start", { POST: registerStart }],
     ["/api/auth/register/verify", { POST: registerVerify }],
-    ["/api/auth/register/resend", { POST: registerResend }],
     ["/api/auth/login", { POST: login }],
     ["/api/auth/login/verify", { POST: loginVerify }],
-    ["/api/auth/login/resend", { POST: loginResend }],
-    ["/api/auth/recover/start", { POST: recoverStart }],
     ["/api/auth/recover/verify", { POST: recoverVerify }],
-    ["/api/auth/phone/start", { POST: phoneStart }],
-    ["/api/auth/phone/verify", { POST: phoneVerify }],
+    ["/api/auth/totp/recovery", { POST: rotateRecoveryCodes }],
     ["/api/auth/me", { GET: me }],
     ["/api/auth/logout", { POST: logout }],
     ["/api/auth/career", { PUT: saveCareer, DELETE: deleteCareer }]
@@ -1091,23 +937,13 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
     try {
       await handler(req, res, sendJson);
     } catch (error) {
-      if (error instanceof OtpError) {
-        sendOtpFail(res, sendJson, error);
-        return;
-      }
       if (error instanceof VaultError) {
         if (error.status === 404 || error.status === 409 || error.status === 422) {
           sendFail(res, sendJson, error.status, error.message, error.code);
           return;
         }
         logger.error("auth: ошибка хранилища", error.code || "VAULT_ERROR");
-        sendFail(
-          res,
-          sendJson,
-          503,
-          "Сервис временно недоступен. Попробуйте позже.",
-          "SERVICE_UNAVAILABLE"
-        );
+        sendFail(res, sendJson, 503, "Сервис временно недоступен. Попробуйте позже.", "SERVICE_UNAVAILABLE");
         return;
       }
       if (error && error.status && error.status < 500) {
@@ -1116,21 +952,17 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
       }
       /* Наружу — общая ошибка; в лог — только класс ошибки, без ПДн. */
       logger.error("auth: необработанная ошибка", (error && (error.code || error.name)) || "ERROR");
-      sendFail(
-        res,
-        sendJson,
-        503,
-        "Сервис временно недоступен. Попробуйте позже.",
-        "SERVICE_UNAVAILABLE"
-      );
+      sendFail(res, sendJson, 503, "Сервис временно недоступен. Попробуйте позже.", "SERVICE_UNAVAILABLE");
     }
   }
 
   return {
     handle,
     resetRateLimits: () => limiter.reset(),
-    resetPendingRegistrations: () => pendingRegistrations.clear(),
-    otpService: () => getOtp()
+    resetPendingRegistrations: () => {
+      pendingRegistrations.clear();
+      loginChallenges.clear();
+    }
   };
 }
 
@@ -1138,10 +970,6 @@ export function createAuthApi({ otpService = null, delivery = null, logger = DEF
 
 let defaultApi = null;
 
-/**
- * Обрабатывает /api/auth/*. Возвращает true, если маршрут обработан.
- * sendJson передаётся из server.mjs, чтобы не дублировать формат ответа.
- */
 export async function handleAuthApi(req, res, url, sendJson) {
   if (!defaultApi) defaultApi = createAuthApi();
   return defaultApi.handle(req, res, url, sendJson);

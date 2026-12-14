@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
-import { CSP_HASH, api, cookieFrom, rawRequest, startServer } from "./helpers.mjs";
+import { CSP_HASH, adminLogin, api, cookieFrom, rawRequest, startServer } from "./helpers.mjs";
 
 const server = await startServer();
 
@@ -145,17 +145,7 @@ test("HTTPS=1: HSTS на страницах и Secure у админ-cookie", asy
       "max-age=31536000; includeSubDomains"
     );
 
-    const login = await api(secureServer.base, "/api/admin/login", {
-      method: "POST",
-      body: { email: "admin@example.org", password: "ChangeMe-12345" },
-    });
-    assert.equal(login.status, 200, login.text);
-    assert.match(login.data.devCode, /^\d{6}$/);
-
-    const verify = await api(secureServer.base, "/api/admin/login/verify", {
-      method: "POST",
-      body: { challengeId: login.data.challengeId, code: login.data.devCode },
-    });
+    const { verify } = await adminLogin(secureServer.base);
     assert.equal(verify.status, 200, verify.text);
 
     const cookie = verify.setCookie.join("; ");

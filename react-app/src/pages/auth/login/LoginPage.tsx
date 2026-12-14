@@ -1,7 +1,8 @@
 /**
- * Вход в личный кабинет в два шага: почта и пароль → код подтверждения
- * на e-mail или звонком. Сервер не выдаёт сессию до verify (контракт 3.2),
- * поэтому после успешного кода сразу открывается кабинет.
+ * Вход в личный кабинет в два шага: почта и пароль → код из
+ * приложения-аутентификатора (TOTP) или резервный код. Для старых аккаунтов
+ * без подключённого приложения сервер на этом же шаге предлагает его
+ * подключить. Сессия появляется только после проверки кода.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -10,14 +11,11 @@ import { Icon } from "@/shared/ui/icons";
 import {
   OFFLINE_MESSAGE,
   getSession,
-  loginResend,
-  loginStart,
+  login,
   loginVerify,
-  mergeChallenge,
   setSessionUser,
   toChallenge,
-  type OtpChannel,
-  type OtpChallenge,
+  type AuthChallenge,
 } from "@/features/auth/api";
 import { useT } from "@/shared/i18n";
 import {
@@ -28,14 +26,8 @@ import {
   fieldError,
   focusField,
 } from "@/features/auth/ui/fields";
-import {
-  ChannelSwitch,
-  DevCodeNote,
-  OtpField,
-  OtpTarget,
-  ResendButton,
-  challengeErrorText,
-} from "@/features/auth/ui/otp";
+import { TotpCodeField, TotpEnrollmentPanel } from "@/features/auth/ui/totp-ui";
+import { challengeErrorText } from "@/features/auth/ui/otp";
 
 const PERKS = [
   {
@@ -62,12 +54,9 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<any>({});
   const [alert, setAlert] = useState("");
   const [busy, setBusy] = useState(false);
-  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
-  const [channel, setChannel] = useState<OtpChannel>("email");
+  const [challenge, setChallenge] = useState<AuthChallenge | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [resendBusy, setResendBusy] = useState(false);
-  const [resendStatus, setResendStatus] = useState("");
   const [success, setSuccess] = useState(false);
   const successTitle = useRef<any>(null);
 
@@ -164,7 +153,7 @@ export default function LoginPage() {
 
     let result;
     try {
-      result = await loginStart({
+      result = await login({
         email: values.email.trim(),
         password: values.password,
         remember: values.remember,
@@ -189,10 +178,8 @@ export default function LoginPage() {
       const nextChallenge = toChallenge(result.data);
       setValues((prev: any) => ({ ...prev, password: "" }));
       setChallenge(nextChallenge);
-      setChannel(nextChallenge ? nextChallenge.method : "email");
       setCode("");
       setCodeError("");
-      setResendStatus("");
       setStep("code");
       return;
     }
@@ -236,7 +223,7 @@ export default function LoginPage() {
     setCodeError("");
     setAlert("");
 
-    const message = fieldError("code", code);
+    const message = String(code).trim() ? "" : "Введите код подтверждения.";
     if (message) {
       setCodeError(message);
       focusField("login-code");
@@ -247,7 +234,7 @@ export default function LoginPage() {
 
     let result;
     try {
-      result = await loginVerify(challenge.challengeId, code, values.remember);
+      result = await loginVerify(challenge.challengeId, code);
     } catch {
       setBusy(false);
       setCodeError(OFFLINE_MESSAGE);
@@ -281,68 +268,13 @@ export default function LoginPage() {
     setCodeError(OFFLINE_MESSAGE);
   };
 
-  const handleResend = async (nextChannel?: OtpChannel) => {
-    if (!challenge || resendBusy) return;
-    setResendBusy(true);
-    setResendStatus("");
-    setCodeError("");
-
-    const target = nextChannel || channel;
-    let result;
-    try {
-      result = await loginResend(challenge.challengeId, target);
-    } catch {
-      setResendBusy(false);
-      setResendStatus(OFFLINE_MESSAGE);
-      return;
-    }
-
-    setResendBusy(false);
-    setCode("");
-
-    if (result.status === 200) {
-      setChallenge((prev) => mergeChallenge(prev, result.data));
-      if (result.data && (result.data.method === "email" || result.data.method === "phone")) {
-        setChannel(result.data.method);
-      }
-      setResendStatus(
-        result.data && result.data.maskedTarget && result.data.method !== target
-          ? `${t("Код отправлен на")} ${result.data.maskedTarget}`
-          : "Код отправлен повторно."
-      );
-      return;
-    }
-
-    if (result.status === 410) {
-      resetStep();
-      return;
-    }
-
-    const text = challengeErrorText(result, t);
-    setResendStatus(text || OFFLINE_MESSAGE);
-  };
-
-  const handleChannelChange = (nextChannel: OtpChannel) => {
-    if (nextChannel === channel) return;
-    setResendStatus("");
-    void handleResend(nextChannel);
-  };
-
   const resetStep = () => {
     setStep("password");
     setChallenge(null);
     setCode("");
     setCodeError("");
     setAlert("");
-    setResendStatus("");
   };
-
-  const methods =
-    challenge && Array.isArray(challenge.availableMethods) && challenge.availableMethods.length
-      ? challenge.availableMethods
-      : challenge
-        ? [challenge.method]
-        : [];
 
   return (
     <div className="container auth__inner auth__inner--login">
@@ -401,7 +333,13 @@ export default function LoginPage() {
           <p className="auth__lead">
             {step === "password"
               ? t("Используйте почту, указанную при регистрации.")
-              : t("Введите код из 6 цифр, который мы отправили. Так мы убедимся, что это вы.")}
+              : challenge && challenge.mode === "enroll"
+                ? t(
+                    "Второй фактор ещё не подключён: перенесите секрет в приложение-аутентификатор и введите первый код — дальше вход будет по коду из приложения."
+                  )
+                : t(
+                    "Введите 6-значный код из приложения-аутентификатора. Если телефон недоступен — введите резервный код."
+                  )}
           </p>
         </div>
 
@@ -466,7 +404,7 @@ export default function LoginPage() {
                 disabled={busy}
                 aria-busy={busy ? "true" : undefined}
               >
-                <span>{t("Получить код")}</span>
+                <span>{t("Продолжить")}</span>
                 <Icon name="arrow" strokeWidth={1.8} />
               </button>
 
@@ -474,6 +412,12 @@ export default function LoginPage() {
                 {t("Нет аккаунта?")} <Link to="/auth/register">{t("Зарегистрироваться")}</Link>
               </p>
             </form>
+
+            <p className="auth-hint-note">
+              {t(
+                "Коды приходят только из приложения-аутентификатора. Если оно ещё не подключено, сервер предложит подключить его при этом входе."
+              )}
+            </p>
           </>
         ) : (
           <form className="form auth-form auth-otp" noValidate onSubmit={handleVerify} hidden={success}>
@@ -485,19 +429,13 @@ export default function LoginPage() {
               <span className="auth-step">{t("Шаг 2 из 2")}</span>
             </div>
 
-            <OtpTarget challenge={challenge} />
-
-            <ChannelSwitch
-              id="login-channel"
-              value={channel}
-              methods={methods}
-              onChange={handleChannelChange}
-              disabled={busy || resendBusy}
-            />
-
             <FormAlert message={alert} />
 
-            <OtpField
+            {challenge && challenge.mode === "enroll" && challenge.totp ? (
+              <TotpEnrollmentPanel enrollment={challenge.totp} />
+            ) : null}
+
+            <TotpCodeField
               id="login-code"
               value={code}
               onChange={(next) => {
@@ -507,8 +445,6 @@ export default function LoginPage() {
               error={codeError}
               disabled={busy}
             />
-
-            <DevCodeNote code={challenge ? challenge.devCode : undefined} />
 
             <button
               className={"btn btn--accent btn--lg btn--block auth-submit" + (busy ? " is-loading" : "")}
@@ -520,12 +456,11 @@ export default function LoginPage() {
               <Icon name="check" strokeWidth={2} />
             </button>
 
-            <div className="auth-otp__actions">
-              <ResendButton challenge={challenge} onResend={() => void handleResend()} busy={resendBusy} />
-              <p className="auth-otp__status" role="status">
-                {t(resendStatus)}
-              </p>
-            </div>
+            <p className="auth-otp__status" role="status">
+              {challenge && challenge.mode === "enroll"
+                ? t("После подключения покажутся резервные коды — сохраните их.")
+                : t("Код меняется каждые 30 секунд. Если приложение недоступно — используйте резервный код.")}
+            </p>
           </form>
         )}
 

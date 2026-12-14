@@ -28,6 +28,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveKey } from "./master-key.mjs";
 import { sealJson, openJson } from "./secure-store.mjs";
+import {
+  hashRecoveryCode,
+  looksLikeRecoveryCode,
+  verifyTotpCode,
+} from "./totp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..");
@@ -360,11 +365,177 @@ export async function ensureAdminConfigured({ logger } = {}) {
 export async function getAdminInfo() {
   const record = await getStore().read();
   if (!record) return null;
+  const totp = normalizeAdminTotp(record);
   return {
     email: record.email,
     createdAt: record.createdAt || null,
     passwordUpdatedAt: record.passwordUpdatedAt || null,
+    totpEnabled: totp.enabled,
+    recoveryCodesLeft: totp.recovery.filter((entry) => !entry.usedAt).length,
   };
+}
+
+/** Нормализует второй фактор админа (старые записи — без TOTP). */
+export function normalizeAdminTotp(record) {
+  const source =
+    record && typeof record.totp === "object" && record.totp !== null ? record.totp : {};
+  const secret = typeof source.secret === "string" ? source.secret.toUpperCase() : "";
+  const enabled = source.enabled === true && Boolean(secret);
+  const recovery = Array.isArray(source.recovery)
+    ? source.recovery
+        .filter((entry) => entry && typeof entry.hash === "string" && entry.hash)
+        .map((entry) => ({
+          hash: entry.hash,
+          usedAt: typeof entry.usedAt === "string" ? entry.usedAt : null,
+        }))
+    : [];
+  return {
+    enabled,
+    secret: enabled ? secret : "",
+    enabledAt: enabled && typeof source.enabledAt === "string" ? source.enabledAt : null,
+    lastStep: enabled && Number.isFinite(source.lastStep) ? Number(source.lastStep) : 0,
+    recovery,
+  };
+}
+
+/** Включает приложение-аутентификатор для админа. */
+export async function enableAdminTotp(secret, recoveryHashes) {
+  const normalizedSecret = String(secret || "").trim().toUpperCase();
+  if (!normalizedSecret) {
+    throw new AdminVaultError("Не передан секрет приложения-аутентификатора.", "TOTP_SECRET_REQUIRED", 422);
+  }
+  const record = await getStore().read();
+  if (!record) {
+    throw new AdminVaultError(
+      "Учётная запись администратора не настроена на сервере.",
+      "ADMIN_NOT_CONFIGURED",
+      503
+    );
+  }
+
+  const recovery = (Array.isArray(recoveryHashes) ? recoveryHashes : [])
+    .filter((hash) => typeof hash === "string" && hash)
+    .map((hash) => ({ hash, usedAt: null }));
+  const updated = {
+    ...record,
+    totp: {
+      enabled: true,
+      secret: normalizedSecret,
+      enabledAt: new Date().toISOString(),
+      lastStep: 0,
+      recovery,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  await writeEnvelope(adminPaths().file, updated);
+  return { ok: true, recoveryCodesLeft: recovery.length };
+}
+
+/** Отключает приложение-аутентификатор у админа. */
+export async function disableAdminTotp() {
+  const record = await getStore().read();
+  if (!record) {
+    throw new AdminVaultError(
+      "Учётная запись администратора не настроена на сервере.",
+      "ADMIN_NOT_CONFIGURED",
+      503
+    );
+  }
+  const updated = {
+    ...record,
+    totp: { enabled: false, secret: "", enabledAt: null, lastStep: 0, recovery: [] },
+    updatedAt: new Date().toISOString(),
+  };
+  await writeEnvelope(adminPaths().file, updated);
+  return { ok: true };
+}
+
+/**
+ * Проверяет код приложения-аутентификатора или резервный код администратора.
+ * @param {string} token
+ * @param {{now?:number, window?:number}} [options]
+ * @returns {Promise<{ok:boolean, method?:string, recoveryLeft?:number}>}
+ */
+export async function verifyAdminTotp(token, { now = Date.now(), window = 1 } = {}) {
+  const record = await getStore().read();
+  if (!record) {
+    throw new AdminVaultError(
+      "Учётная запись администратора не настроена на сервере.",
+      "ADMIN_NOT_CONFIGURED",
+      503
+    );
+  }
+
+  const totp = normalizeAdminTotp(record);
+  if (!totp.enabled || !totp.secret) {
+    throw new AdminVaultError("Приложение-аутентификатор не подключено.", "TOTP_NOT_ENABLED", 409);
+  }
+
+  const result = verifyTotpCode(totp.secret, token, {
+    now,
+    window,
+    lastStep: totp.lastStep || 0,
+  });
+  if (result.ok) {
+    const updated = {
+      ...record,
+      totp: { ...totp, lastStep: result.step },
+      updatedAt: new Date(now).toISOString(),
+    };
+    await writeEnvelope(adminPaths().file, updated);
+    return {
+      ok: true,
+      method: "totp",
+      recoveryLeft: totp.recovery.filter((entry) => !entry.usedAt).length,
+    };
+  }
+
+  if (looksLikeRecoveryCode(token)) {
+    const hash = hashRecoveryCode(token);
+    const entry = totp.recovery.find((item) => !item.usedAt && safeStringEqual(item.hash, hash));
+    if (entry) {
+      entry.usedAt = new Date(now).toISOString();
+      const updated = {
+        ...record,
+        totp,
+        updatedAt: new Date(now).toISOString(),
+      };
+      await writeEnvelope(adminPaths().file, updated);
+      return {
+        ok: true,
+        method: "recovery",
+        recoveryLeft: totp.recovery.filter((item) => !item.usedAt).length,
+      };
+    }
+  }
+
+  return { ok: false };
+}
+
+/** Заменяет резервные коды администратора (старые перестают работать). */
+export async function setAdminRecoveryCodes(recoveryHashes) {
+  const record = await getStore().read();
+  if (!record) {
+    throw new AdminVaultError(
+      "Учётная запись администратора не настроена на сервере.",
+      "ADMIN_NOT_CONFIGURED",
+      503
+    );
+  }
+  const totp = normalizeAdminTotp(record);
+  if (!totp.enabled) {
+    throw new AdminVaultError("Приложение-аутентификатор не подключено.", "TOTP_NOT_ENABLED", 409);
+  }
+  const recovery = (Array.isArray(recoveryHashes) ? recoveryHashes : [])
+    .filter((hash) => typeof hash === "string" && hash)
+    .map((hash) => ({ hash, usedAt: null }));
+  const updated = {
+    ...record,
+    totp: { ...totp, recovery },
+    updatedAt: new Date().toISOString(),
+  };
+  await writeEnvelope(adminPaths().file, updated);
+  return { ok: true, recoveryCodesLeft: recovery.length };
 }
 
 /**
@@ -431,6 +602,44 @@ export async function changeAdminPassword(currentPassword, nextPassword) {
   await writeEnvelope(adminPaths().file, updated);
   resetFailures();
   return true;
+}
+
+/**
+ * Меняет почту администратора (одноразовые коды входа приходят именно на неё).
+ * Требует текущий пароль: смена адреса не должна быть доступна по одной сессии.
+ * @param {string} currentPassword
+ * @param {string} nextEmail
+ * @returns {Promise<string>} нормализованный адрес
+ */
+export async function changeAdminEmail(currentPassword, nextEmail) {
+  assertNotLocked();
+
+  const record = await getStore().read();
+  if (!record) {
+    throw new AdminVaultError(
+      "Учётная запись администратора не настроена на сервере.",
+      "ADMIN_NOT_CONFIGURED",
+      503
+    );
+  }
+
+  const currentOk = await passwordMatches(currentPassword, record.password);
+  if (!currentOk) {
+    registerFailure(true);
+    throw new AdminVaultError("Неверный текущий пароль.", "INVALID_CURRENT_PASSWORD", 401);
+  }
+
+  const email = normalizeAdminEmail(nextEmail);
+  if (!isValidAdminEmail(email)) {
+    throw new AdminVaultError("Проверьте адрес почты.", "INVALID_NEW_EMAIL", 422, {
+      details: [{ field: "new_email", message: "Проверьте адрес почты." }],
+    });
+  }
+
+  const updated = { ...record, email, updatedAt: new Date().toISOString() };
+  await writeEnvelope(adminPaths().file, updated);
+  resetFailures();
+  return email;
 }
 
 /** Только для тестов: сбрасывает кэш хранилища и блокировку. */

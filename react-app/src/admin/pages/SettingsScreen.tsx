@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import schema from "@/entities/content/model/schema";
 import {
   ADMIN_URL,
+  adminChangeEmail,
   adminChangePassword,
+  adminRotateRecoveryCodes,
   isUnauthorized,
 } from "@/admin/shared/lib/api";
 import { errorText, fileSize, formatDateTime, normalizeContent } from "@/admin/shared/lib/utils";
 import { useAdmin } from "@/admin/app/context";
 import AdminIcon from "@/admin/widgets/AdminIcon";
+import { RecoveryCodesPanel, TotpCodeField } from "@/features/auth/ui/totp-ui";
 
 function SettingsCard({ title, actions, children }) {
   return (
@@ -51,6 +54,9 @@ export default function SettingsScreen() {
     restoreBackup,
     sessionLost,
     adminEmail,
+    setAdminEmail,
+    admin: adminAccount,
+    setAdminInfo,
     logout,
   } = admin;
 
@@ -63,6 +69,17 @@ export default function SettingsScreen() {
   const [passwordStatus, setPasswordStatus] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [emailChange, setEmailChange] = useState({ password: "", email: "" });
+  const [emailStatus, setEmailStatus] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [rotateCodes, setRotateCodes] = useState<string[] | null>(null);
+  const [rotateOpen, setRotateOpen] = useState(false);
+  const [rotatePassword, setRotatePassword] = useState("");
+  const [rotateCode, setRotateCode] = useState("");
+  const [rotateBusy, setRotateBusy] = useState(false);
+  const [rotateError, setRotateError] = useState("");
+  const [rotateStatus, setRotateStatus] = useState("");
+
 
   useEffect(() => {
     let alive = true;
@@ -195,6 +212,46 @@ export default function SettingsScreen() {
     }
   }
 
+  async function handleEmailSubmit(event) {
+    event.preventDefault();
+    if (emailBusy) return;
+    setEmailStatus("");
+    if (!emailChange.password) {
+      setEmailStatus("Введите текущий пароль.");
+      return;
+    }
+    if (!String(emailChange.email || "").trim()) {
+      setEmailStatus("Укажите новую почту.");
+      return;
+    }
+
+    setEmailBusy(true);
+    try {
+      const result = await adminChangeEmail(emailChange.password, emailChange.email.trim());
+      const savedEmail = (result && result.admin && result.admin.email) || emailChange.email.trim();
+      setEmailChange({ password: "", email: "" });
+      setEmailStatus("Почта для входа обновлена.");
+      setAdminInfo((previous) => ({ ...(previous || {}), email: savedEmail }));
+      toast({
+        type: "ok",
+        title: "Почта изменена",
+        text: "Используйте новый адрес при следующем входе.",
+      });
+    } catch (failure) {
+      if (isUnauthorized(failure)) {
+        sessionLost();
+        return;
+      }
+      if (failure && failure.status === 401) {
+        setEmailStatus("Неверный текущий пароль.");
+      } else {
+        setEmailStatus(errorText(failure) || "Не удалось изменить почту.");
+      }
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
   async function handleLogout() {
     if (logoutBusy) return;
     setLogoutBusy(true);
@@ -202,6 +259,54 @@ export default function SettingsScreen() {
       await logout();
     } finally {
       setLogoutBusy(false);
+    }
+  }
+
+  const adminTotpEnabled = Boolean(adminAccount && adminAccount.totpEnabled);
+  const adminRecoveryLeft = Number(adminAccount && adminAccount.recoveryCodesLeft) || 0;
+
+  async function handleRotateRecovery(event) {
+    event.preventDefault();
+    if (rotateBusy) return;
+    setRotateError("");
+    setRotateStatus("");
+
+    if (!String(rotatePassword || "").trim()) {
+      setRotateError("Введите пароль.");
+      return;
+    }
+    if (!String(rotateCode || "").trim()) {
+      setRotateError("Введите код из приложения или резервный код.");
+      return;
+    }
+
+    setRotateBusy(true);
+    try {
+      const result = await adminRotateRecoveryCodes(
+        String(rotatePassword),
+        String(rotateCode).trim()
+      );
+      if (result && Array.isArray(result.recoveryCodes)) {
+        setRotateCodes(result.recoveryCodes);
+        setRotateOpen(false);
+        setRotatePassword("");
+        setRotateCode("");
+        setAdminInfo((previous) => ({
+          ...(previous || {}),
+          totpEnabled: true,
+          recoveryCodesLeft: result.recoveryCodes.length,
+        }));
+      } else {
+        setRotateError("Сервер не вернул новые коды. Попробуйте ещё раз.");
+      }
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        sessionLost();
+        return;
+      }
+      setRotateError(errorText(error) || "Не удалось перевыпустить коды.");
+    } finally {
+      setRotateBusy(false);
     }
   }
 
@@ -372,6 +477,102 @@ export default function SettingsScreen() {
         )}
       </SettingsCard>
 
+      <SettingsCard title="Второй фактор входа">
+        <div className="status-line">
+          <span className={`dot ${adminTotpEnabled ? "dot--ok" : "dot--warn"}`} />
+          {adminTotpEnabled
+            ? `Вход по приложению-аутентификатору включён. Резервных кодов осталось: ${adminRecoveryLeft}.`
+            : "Второй фактор ещё не подключён: при следующем входе сервер предложит подключить приложение."}
+        </div>
+
+        {rotateCodes ? (
+          <RecoveryCodesPanel
+            codes={rotateCodes}
+            onContinue={() => {
+              setRotateCodes(null);
+              setRotateStatus("Новые резервные коды сохранены, старые больше не действуют.");
+            }}
+          />
+        ) : rotateOpen ? (
+          <form className="password-form" onSubmit={handleRotateRecovery} noValidate>
+            <p className="panel__note">
+              Новые коды заменят старые. Нужны текущий пароль и код из приложения (или резервный
+              код).
+            </p>
+            <label className="field">
+              <span className="field__label">Текущий пароль</span>
+              <input
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                value={rotatePassword}
+                onChange={(event) => {
+                  setRotatePassword(event.target.value);
+                  if (rotateError) setRotateError("");
+                }}
+              />
+            </label>
+            <TotpCodeField
+              id="admin-rotate-code"
+              value={rotateCode}
+              onChange={(next) => {
+                setRotateCode(next);
+                if (rotateError) setRotateError("");
+              }}
+              disabled={rotateBusy}
+            />
+            <p className="panel__note settings-password-status" role="status">
+              {rotateError}
+            </p>
+            <div className="settings-actions">
+              <button className="btn btn--brand btn--sm" type="submit" disabled={rotateBusy}>
+                {rotateBusy ? "Готовлю…" : "Перевыпустить коды"}
+              </button>
+              <button
+                className="btn btn--ghost btn--sm"
+                type="button"
+                onClick={() => {
+                  setRotateOpen(false);
+                  setRotatePassword("");
+                  setRotateCode("");
+                  setRotateError("");
+                }}
+                disabled={rotateBusy}
+              >
+                Отмена
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="settings-actions">
+            <button
+              className="btn btn--ghost btn--sm"
+              type="button"
+              onClick={() => {
+                setRotateOpen(true);
+                setRotateStatus("");
+              }}
+            >
+              <AdminIcon name="key" />
+              Перевыпустить резервные коды
+            </button>
+          </div>
+        )}
+
+        {rotateStatus ? (
+          <p className="panel__note settings-password-status" role="status">
+            {rotateStatus}
+          </p>
+        ) : null}
+        <p className="panel__note">
+          Второй фактор — только приложение-аутентификатор (Google Authenticator, Яндекс Ключ,
+          Aegis). Почта и звонки для входа не используются. Резервные коды одноразовые: каждый
+          заменяет код приложения один раз. Если потеряны и телефон, и коды, доступ
+          восстанавливается через сервер: удалите <code>storage/admin/admin.enc</code> и задайте{" "}
+          <code>ADMIN_EMAIL</code>/<code>ADMIN_PASSWORD</code> в <code>.env</code>.
+        </p>
+      </SettingsCard>
+
       <SettingsCard title="Аккаунт администратора">
         <dl className="kv">
           <dt>Почта</dt>
@@ -379,6 +580,43 @@ export default function SettingsScreen() {
           <dt>Сессия</dt>
           <dd>Защищённая cookie администратора</dd>
         </dl>
+        <form className="password-form" onSubmit={handleEmailSubmit} noValidate>
+          <label className="field">
+            <span className="field__label">Текущий пароль</span>
+            <input
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={emailChange.password}
+              onChange={(event) =>
+                setEmailChange({ ...emailChange, password: event.target.value })
+              }
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Новая почта для входа</span>
+            <input
+              className="input"
+              type="email"
+              autoComplete="email"
+              placeholder="admin@example.org"
+              value={emailChange.email}
+              onChange={(event) => setEmailChange({ ...emailChange, email: event.target.value })}
+            />
+          </label>
+          <p className="panel__note settings-password-status" role="status">
+            {emailStatus}
+          </p>
+          <div className="settings-actions">
+            <button className="btn btn--brand btn--sm" type="submit" disabled={emailBusy}>
+              {emailBusy ? "Сохраняю…" : "Изменить почту"}
+            </button>
+          </div>
+        </form>
+        <p className="panel__note">
+          Это логин для входа в админку. Коды подтверждения приходят в приложение-аутентификатор, а не на почту.
+        </p>
         <form className="password-form" onSubmit={handlePasswordSubmit} noValidate>
           <label className="field">
             <span className="field__label">Текущий пароль</span>

@@ -1,42 +1,274 @@
 # ---------------------------------------------------------------------------
 # Единый стек: исходники — react-app/, готовая сборка — build-react/.
-# Всё, что ниже, — локальные зависимости, артефакты и секреты. Они не в git.
+#
+# ВАЖНО: всё, что ниже, — локальные зависимости, артефакты и ЛЮБЫЕ секреты,
+# ключи, пароли, токены, адреса почты в служебных файлах, резервные копии и
+# персональные данные. Эти файлы не должны попадать ни в git, ни в бэкапы
+# репозитория, ни в Docker-образ.
+#
+# Правило: если файл содержит хоть что-то личное или секретное — он здесь.
+# Исключения (шаблоны без значений, исходный код) объявляются в конце.
 # ---------------------------------------------------------------------------
 
-# Зависимости и кеши Node/Vite.
-/node_modules/
-/react-app/node_modules/
-/react-app/.ssr/
-/react-app/.vite/
-npm-debug.log*
-yarn-error.log*
+# ===========================================================================
+# 1. Переменные окружения и файлы с секретами
+# ===========================================================================
+# Основной .env и все его варианты (содержат AUTH_MASTER_KEY, SMTP_PASS,
+# ADMIN_EMAIL, ADMIN_PASSWORD, токены). В git попадает только шаблон.
+.env
+.env.*
+*.env
+.envrc
+.env.local
+.env.development
+.env.production
+.env.test
+.env.prod
+.env.staging
+env.local
+env.*.local
 
-# Временные файлы сборки, проверок и скриншотов (в т.ч. react-app/.tmp/).
-.tmp/
-*.tmp
+# Служебные файлы с настройками/секретами вне шаблона.
+# settings.env.txt — реальный мастер-ключ, почта и пароль администратора.
+settings.env
+settings.env.*
+settings.env.txt
+settings*.txt
+*settings.env
+secrets
+secrets.*
+*.secret
+credentials
+credentials.*
+*.creds
+*.token
+*.tokens
+token.txt
+passwords*
+*.pass
+*.password
+*.pwd
+*.htpasswd
+auth.json
+config.local*
+
+# Исключение: шаблоны без значений коммитятся специально.
+!.env.example
+!.env.*.example
+!*.env.example
+
+# ===========================================================================
+# 2. Ключи, сертификаты, хранилища ключей и токены доступа
+# ===========================================================================
+# Приватные ключи и сертификаты.
+*.pem
+*.key
+*.keys
+*.p8
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.csr
+*.jks
+*.keystore
+*.truststore
+*.ppk
+*.asc
+*.gpg
+*.pgp
+*.kdb
+*.kdbx
+*.keychain
+*.keyring
+*.ovpn
+wg*.conf
+.ssh/
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+*.pub
+
+# Мастер-ключ и данные зашифрованных хранилищ (аккаунты, админ, заявки,
+# портфолио). Лежат в storage/ и ~/.infotecs-academy — не коммитятся.
+/storage/
+storage/
+*.enc
+*.aes
+*.vault
+*store.key
+auth-master.key
+portfolio-signing-key.pem
+portfolio-store.key
+.infotecs-academy/
+
+# Файлы доступа к БД/облакам.
+.npmrc
+.yarnrc
+.netrc
+.pgpass
+.my.cnf
+.aws/
+.gcloud/
+.azure/
+.docker/config.json
+kubeconfig*
+*.kubeconfig
+
+# ===========================================================================
+# 3. Данные, базы, резервные копии и дампы
+# ===========================================================================
+# Резервные копии любого вида (в т.ч. content.json.bak, *.old).
+backups/
+backup/
+*.backup
+*.bak
+*.old
+*.orig
+*.save
+*.sav
+*.swp
+*~
+*.copy
+*.prev
+.bkp/
+
+# Дампы и выгрузки баз данных.
+*.dump
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.mdb
+*.accdb
+
+# Архивы: бэкапы репозитория и личных данных не должны уезжать в git.
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.tar.bz2
+*.tar.xz
+*.gz
+*.bz2
+*.xz
+*.zst
 
 # Локальные данные работы админки: резервные копии контента и черновики.
 /react-app/.data/
-/react-app/content.json.tmp
+**/.data/
+/data/
+content.json.tmp
+*.content.json.tmp
 
-# Зашифрованное хранилище аккаунтов и мастер-ключ: только локально.
-/storage/
-*.key
+# ===========================================================================
+# 4. Почта, контакты и персональные данные (экспорт, выгрузки, заметки)
+# ===========================================================================
+*.eml
+*.msg
+*.mbox
+*.pst
+*.ost
+*.olk
+*.vcf
+*.ics
+*.mobileconfig
+/contacts-export/
+/address-book/
+/mail-export/
+/emails/
+/mail/
+/personal/
+/private/
+/.private/
+*personal*
+*address-book*
+*addressbook*
 
-# Переменные окружения выкладки содержат секреты (AUTH_MASTER_KEY, SMTP_PASS,
-# пароль bootstrap-админа). В git попадает только шаблон.
-.env
-.env.*
-!.env.example
+# ===========================================================================
+# 5. Логи, отчёты, кеши и временные файлы
+# ===========================================================================
+*.log
+logs/
+log/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+.cache/
+.cache-loader/
+coverage/
+.nyc_output/
 
-# Ключи модуля «Крипто-верифицируемое портфолио»: никогда не коммитятся.
-# По умолчанию лежат вне проекта (~/.infotecs-academy), но подстрахуемся.
-portfolio-signing-key.pem
-portfolio-store.key
+# Зависимости и кеши Node/Vite.
+/node_modules/
+**/node_modules/
+/react-app/.ssr/
+/react-app/.vite/
+.vite/
+dist/
 
-# Служебные файлы ОС и редакторов.
+# Временные файлы сборки, проверок и скриншотов (в т.ч. react-app/.tmp/).
+.tmp/
+**/.tmp/
+*.tmp
+*.temp
+
+# ===========================================================================
+# 6. Файлы ОС, редакторов и ИИ-ассистентов (часто содержат личный контекст)
+# ===========================================================================
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
 Thumbs.db
+ehthumbs.db
 desktop.ini
 .idea/
 .vscode/
+.history/
+*.sublime-workspace
+*.sublime-project
+.claude/
+.cursor/
+.cursorrules
+.aider*
+.continue/
+.windsurf/
+.cline/
+.copilot/
+*.code-workspace
+
+# ===========================================================================
+# 7. Платформы деплоя и локальные артефакты инструментов
+# ===========================================================================
+.vercel/
+.netlify/
+.deploy/
+.turbo/
+.next/
+
+# ===========================================================================
+# 8. Исключения: исходный код и публичные материалы, похожие по имени
+# ===========================================================================
+# Эти файлы — часть приложения, их игнорировать нельзя, даже если в имени
+# есть «key», «secret», «privacy» и т.п.
+!react-app/lib/master-key.mjs
+!react-app/portfolio/keys.mjs
+!react-app/portfolio/test/frontend-secrets.test.mjs
+!react-app/src/pages/privacy/
+!react-app/src/pages/privacy/**
+!react-app/src/features/career-assessment/model/storage.ts
+!react-app/tests/career/storage.test.mjs
+
+.vercel

@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 
-import { api, cookieFrom, startServer } from "./helpers.mjs";
+import { adminLogin, api, startServer } from "./helpers.mjs";
 
 /* Отдельный сервер: тест меняет пароль админа, изолируем от других файлов. */
 const server = await startServer();
@@ -22,15 +22,9 @@ async function loginWith(password) {
 }
 
 test("смена пароля: неверный текущий → 401, слабый новый → 422, успешная смена", async () => {
-  const login = await loginWith(OLD_PASSWORD);
-  assert.equal(login.status, 200, login.text);
-
-  const verify = await api(server.base, "/api/admin/login/verify", {
-    method: "POST",
-    body: { challengeId: login.data.challengeId, code: login.data.devCode },
-  });
+  const { verify, cookie } = await adminLogin(server.base);
   assert.equal(verify.status, 200, verify.text);
-  const cookie = cookieFrom(verify.setCookie, ADMIN_COOKIE);
+  assert.ok(cookie);
 
   const wrongCurrent = await api(server.base, "/api/admin/password", {
     method: "POST",

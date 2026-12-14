@@ -804,21 +804,12 @@ async function bootstrap() {
     console.warn(`  ! портфолио: ключ подписи недоступен — ${(error && error.name) || "Error"}`);
   }
 
-  let delivery = { email: "none", voice: "none" };
-  try {
-    const { describeDelivery } = await import("./lib/otp-delivery.mjs");
-    delivery = describeDelivery();
-  } catch (error) {
-    console.warn(`  ! доставка кодов недоступна: ${(error && error.name) || "Error"}`);
-  }
-
   return {
     vault: getVaultInfo(),
     keyInfo: getKeyInfo(),
     adminStore: getAdminStoreInfo(),
     adminState,
     portfolio,
-    delivery,
   };
 }
 
@@ -862,26 +853,6 @@ server.listen(PORT, HOST, () => {
   }
 
   console.log(`  Заявки:    ${path.join(LEADS_DATA_DIR, "constructor-leads.enc")} (шифрованные)`);
-
-  /* Доставка кодов второго фактора: предупреждаем сразу, а не при первом входе. */
-  const delivery = bootstrapped.delivery || { email: "none", voice: "none" };
-  console.log(`  Коды:      почта — ${delivery.email}, звонок — ${delivery.voice}`);
-  if (delivery.email === "none") {
-    console.warn(
-      "  ! коды на почту не настроены (SMTP_*): регистрация, вход и админка будут недоступны."
-    );
-    console.warn(
-      "    Для локальной проверки задайте OTP_DEV_ECHO=1 (в production запрещено), для выкладки — SMTP_*."
-    );
-  }
-  if (delivery.voice === "none") {
-    console.warn(
-      "  ! коды звонком не настроены (VOICE_PROVIDER=none): подтверждение телефона будет недоступно."
-    );
-  }
-  if (delivery.email === "console" || delivery.voice === "console") {
-    console.warn("  ! OTP_DEV_ECHO=1: коды видны в ответе API и в логе — только для локальной проверки.");
-  }
 
   console.log("");
   console.log("  Ctrl+C — остановить.");

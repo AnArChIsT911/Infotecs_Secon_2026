@@ -9,20 +9,12 @@ import { Icon } from "@/shared/ui/icons";
 import { featureEnabled, moduleContent, useContent } from "@/entities/content/model/content";
 import {
   deleteCareerFromAccount,
-  phoneStart,
-  phoneVerify,
   requestJson,
+  rotateRecoveryCodes,
   saveCareerToAccount,
   useAuthSession,
 } from "@/features/auth/api";
-import { PHONE_RE } from "@/features/auth/ui/fields";
-import {
-  DevCodeNote,
-  OtpField,
-  OtpTarget,
-  ResendButton,
-  challengeErrorText,
-} from "@/features/auth/ui/otp";
+import { RecoveryCodesPanel, TotpCodeField } from "@/features/auth/ui/totp-ui";
 import { ROLE_BY_ID, type RoleId } from "@/entities/career/model/career";
 import { evaluateCareer } from "@/entities/career/model/evaluate";
 import { useT } from "@/shared/i18n";
@@ -113,14 +105,13 @@ export default function CabinetPage() {
   const [career, setCareer] = useState<SavedCareer | null>(null);
   const [careerPending, setCareerPending] = useState(false);
   const [careerMessage, setCareerMessage] = useState("");
-  const [phone, setPhone] = useState("");
-  const [phoneError, setPhoneError] = useState("");
-  const [phoneChallenge, setPhoneChallenge] = useState<any>(null);
-  const [phoneCode, setPhoneCode] = useState("");
-  const [phoneCodeError, setPhoneCodeError] = useState("");
-  const [phoneBusy, setPhoneBusy] = useState(false);
-  const [phoneResendBusy, setPhoneResendBusy] = useState(false);
-  const [phoneStatus, setPhoneStatus] = useState("");
+  const [rotateCodes, setRotateCodes] = useState<string[] | null>(null);
+  const [rotateOpen, setRotateOpen] = useState(false);
+  const [rotatePassword, setRotatePassword] = useState("");
+  const [rotateCode, setRotateCode] = useState("");
+  const [rotateBusy, setRotateBusy] = useState(false);
+  const [rotateError, setRotateError] = useState("");
+  const [rotateStatus, setRotateStatus] = useState("");
 
   useEffect(() => {
     setCareer(readCareer());
@@ -141,7 +132,6 @@ export default function CabinetPage() {
           setCurrentUser(result.data.user);
           setUser(result.data.user);
           setStatus("user");
-          setPhone(result.data.user.phone || "");
 
           /* Результат из аккаунта важнее локального: он переживает смену устройства. */
           const accountCareer = result.data.user.career;
@@ -213,132 +203,53 @@ export default function CabinetPage() {
     }
   };
 
-  /* ------------------------------------- подтверждение телефона звонком */
-  const verified = {
-    email: user
-      ? user.verified
-        ? user.verified.email !== false
-        : Boolean(user.email)
-      : false,
-    phone: Boolean(user && user.verified && user.verified.phone),
-  };
+  const totpEnabled = Boolean(user && user.totpEnabled);
+  const recoveryLeft = Number(user && user.recoveryCodesLeft) || 0;
 
-  const startPhoneVerify = async (event: any) => {
+  const handleRotateRecovery = async (event: any) => {
     event.preventDefault();
-    if (phoneBusy) return;
-    setPhoneError("");
-    setPhoneStatus("");
+    if (rotateBusy) return;
+    setRotateError("");
+    setRotateStatus("");
 
-    const text = String(phone || "").trim();
-    if (!text) {
-      setPhoneError("Заполните поле.");
+    if (!String(rotatePassword || "").trim()) {
+      setRotateError("Введите пароль.");
       return;
     }
-    if (!PHONE_RE.test(text)) {
-      setPhoneError("Телефон в формате +7 (900) 000-00-00.");
+    if (!String(rotateCode || "").trim()) {
+      setRotateError("Введите код из приложения или резервный код.");
       return;
     }
 
-    setPhoneBusy(true);
+    setRotateBusy(true);
     let result;
     try {
-      result = await phoneStart(text);
+      result = await rotateRecoveryCodes(String(rotatePassword), String(rotateCode).trim());
     } catch {
-      setPhoneBusy(false);
-      setPhoneError("Сервер кабинета временно недоступен. Повторите позже.");
+      setRotateBusy(false);
+      setRotateError("Сервер кабинета временно недоступен. Повторите позже.");
       return;
     }
-    setPhoneBusy(false);
+    setRotateBusy(false);
 
-    if (result.status === 200 && result.data && result.data.challengeId) {
-      setPhoneChallenge(result.data);
-      setPhoneCode("");
-      setPhoneCodeError("");
+    if (result.status === 200 && result.data && Array.isArray(result.data.recoveryCodes)) {
+      const codes = result.data.recoveryCodes;
+      setRotateCodes(codes);
+      setRotateOpen(false);
+      setRotatePassword("");
+      setRotateCode("");
+      const nextUser = { ...user, recoveryCodesLeft: codes.length };
+      setCurrentUser(nextUser);
+      setUser(nextUser);
       return;
     }
 
     if (result.status === 401) {
-      setPhoneError("Сессия истекла. Войдите снова.");
+      setRotateError("Неверный пароль или код. Проверьте данные и попробуйте снова.");
       return;
     }
-    if (result.status === 429) {
-      setPhoneError("Слишком много попыток. Попробуйте через несколько минут.");
-      return;
-    }
-    setPhoneError(
-      typeof result.data.error === "string" && result.data.error
-        ? result.data.error
-        : "Не удалось отправить код. Попробуйте ещё раз."
-    );
-  };
-
-  const verifyPhoneCode = async (event: any) => {
-    event.preventDefault();
-    if (phoneBusy || !phoneChallenge) return;
-    setPhoneCodeError("");
-    setPhoneStatus("");
-
-    if (!/^\d{6}$/.test(phoneCode)) {
-      setPhoneCodeError("Введите код из 6 цифр.");
-      return;
-    }
-
-    setPhoneBusy(true);
-    let result;
-    try {
-      result = await phoneVerify(phoneChallenge.challengeId, phoneCode);
-    } catch {
-      setPhoneBusy(false);
-      setPhoneCodeError("Сервер кабинета временно недоступен. Повторите позже.");
-      return;
-    }
-    setPhoneBusy(false);
-
-    if (result.status === 200 && result.data && result.data.user) {
-      const nextUser = result.data.user;
-      setCurrentUser(nextUser);
-      setUser(nextUser);
-      setPhone(nextUser.phone || phone);
-      setPhoneChallenge(null);
-      setPhoneCode("");
-      setPhoneStatus("Телефон подтверждён. Теперь код для входа можно получать звонком.");
-      return;
-    }
-
-    if (result.status === 401 && (!result.data || result.data.code !== "OTP_INVALID")) {
-      setPhoneCodeError("Сессия истекла. Войдите снова.");
-      return;
-    }
-
-    setPhoneCodeError(
-      challengeErrorText(result, t) ||
-        "Не удалось подтвердить код. Попробуйте ещё раз."
-    );
-  };
-
-  const resendPhoneCode = async () => {
-    if (phoneResendBusy) return;
-    setPhoneResendBusy(true);
-    setPhoneStatus("");
-    setPhoneCode("");
-
-    let result;
-    try {
-      result = await phoneStart(String(phone || "").trim());
-    } catch {
-      setPhoneResendBusy(false);
-      setPhoneStatus("Сервер кабинета временно недоступен. Повторите позже.");
-      return;
-    }
-    setPhoneResendBusy(false);
-
-    if (result.status === 200 && result.data && result.data.challengeId) {
-      setPhoneChallenge(result.data);
-      setPhoneStatus("Код отправлен повторно.");
-      return;
-    }
-    setPhoneStatus(
-      challengeErrorText(result, t) || "Не удалось отправить код. Попробуйте ещё раз."
+    setRotateError(
+      (result.data && result.data.error) || "Не удалось перевыпустить коды. Попробуйте ещё раз."
     );
   };
 
@@ -555,124 +466,125 @@ export default function CabinetPage() {
             </h2>
 
             <p className="cabinet__text">
-              {t("Подтверждённые каналы защищают вход: код для входа приходит на почту или звонком на телефон.")}
+              {t(
+                "Вход защищён приложением-аутентификатором: 6-значный код генерируется на телефоне. Почта и звонки для входа не используются."
+              )}
             </p>
 
-            <ul className="cabinet__channels" aria-label={t("Подтверждённые каналы")}>
+            <ul className="cabinet__channels" aria-label={t("Способы входа")}>
               <li className="cabinet__channel">
                 <span className="cabinet__channel-icon" aria-hidden="true">
                   <Icon name="mail" strokeWidth={1.7} />
                 </span>
                 <span className="cabinet__channel-main">
-                  <b>{t("Почта")}</b>
+                  <b>{t("Почта для входа")}</b>
                   <small>{user.email || "—"}</small>
-                </span>
-                <span
-                  className={
-                    "cabinet__channel-state" + (verified.email ? " is-on" : " is-off")
-                  }
-                >
-                  {verified.email ? t("Подтверждена") : t("Не подтверждена")}
                 </span>
               </li>
               <li className="cabinet__channel">
                 <span className="cabinet__channel-icon" aria-hidden="true">
-                  <Icon name="speech" strokeWidth={1.7} />
+                  <Icon name="key" strokeWidth={1.7} />
                 </span>
                 <span className="cabinet__channel-main">
-                  <b>{t("Телефон")}</b>
-                  <small>{user.phone || t("не указан")}</small>
+                  <b>{t("Приложение-аутентификатор")}</b>
+                  <small>{`${t("Резервных кодов осталось:")} ${recoveryLeft}`}</small>
                 </span>
                 <span
-                  className={
-                    "cabinet__channel-state" + (verified.phone ? " is-on" : " is-off")
-                  }
+                  className={"cabinet__channel-state" + (totpEnabled ? " is-on" : " is-off")}
                 >
-                  {verified.phone ? t("Подтверждён") : t("Не подтверждён")}
+                  {totpEnabled ? t("Подключено") : t("Не подключено")}
                 </span>
               </li>
             </ul>
 
-            {!verified.phone && !phoneChallenge ? (
-              <form className="cabinet__phone" noValidate onSubmit={startPhoneVerify}>
+            {rotateCodes ? (
+              <RecoveryCodesPanel
+                codes={rotateCodes}
+                onContinue={() => {
+                  setRotateCodes(null);
+                  setRotateStatus("Новые резервные коды сохранены, старые больше не действуют.");
+                }}
+              />
+            ) : rotateOpen ? (
+              <form className="cabinet__otp" noValidate onSubmit={handleRotateRecovery}>
                 <p className="cabinet__text">
-                  {t("Подтвердите телефон — на него придёт звонок с кодом.")}
+                  {t("Новые коды заменят старые. Нужны пароль и текущий код из приложения.")}
                 </p>
-                <div className="cabinet__phone-row">
-                  <div className={"field" + (phoneError ? " is-invalid" : "")}>
-                    <label className="field__label" htmlFor="cabinet-phone">
-                      {t("Номер телефона")}
-                    </label>
-                    <input
-                      className="input"
-                      id="cabinet-phone"
-                      name="phone"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      placeholder="+7 (900) 000-00-00"
-                      value={phone}
-                      onChange={(event) => {
-                        setPhone(event.target.value);
-                        if (phoneError) setPhoneError("");
-                      }}
-                      aria-invalid={phoneError ? "true" : "false"}
-                      aria-describedby="cabinet-phone-error"
-                    />
-                    <p className="field__error" id="cabinet-phone-error" hidden={!phoneError}>
-                      {phoneError ? t(phoneError) : ""}
-                    </p>
-                  </div>
-                  <button
-                    className={"btn btn--accent" + (phoneBusy ? " is-loading" : "")}
-                    type="submit"
-                    disabled={phoneBusy}
-                  >
-                    {phoneBusy ? t("Отправляем…") : t("Получить код")}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {phoneChallenge ? (
-              <form className="cabinet__otp" noValidate onSubmit={verifyPhoneCode}>
-                <OtpTarget challenge={phoneChallenge} />
-                <OtpField
-                  id="cabinet-code"
-                  value={phoneCode}
-                  onChange={(next) => {
-                    setPhoneCode(next);
-                    if (phoneCodeError) setPhoneCodeError("");
-                  }}
-                  error={phoneCodeError}
-                  disabled={phoneBusy}
-                />
-                <DevCodeNote code={phoneChallenge.devCode} />
-                <div className="cabinet__actions">
-                  <button
-                    className={"btn btn--accent" + (phoneBusy ? " is-loading" : "")}
-                    type="submit"
-                    disabled={phoneBusy}
-                  >
-                    {phoneBusy ? t("Проверяем…") : t("Подтвердить телефон")}
-                  </button>
-                  <ResendButton
-                    challenge={phoneChallenge}
-                    onResend={() => void resendPhoneCode()}
-                    busy={phoneResendBusy}
+                <div className={"field" + (rotateError ? " is-invalid" : "")}>
+                  <label className="field__label" htmlFor="cabinet-rotate-password">
+                    {t("Пароль")}
+                  </label>
+                  <input
+                    className="input"
+                    id="cabinet-rotate-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={rotatePassword}
+                    onChange={(event) => {
+                      setRotatePassword(event.target.value);
+                      if (rotateError) setRotateError("");
+                    }}
                   />
                 </div>
+                <TotpCodeField
+                  id="cabinet-rotate-code"
+                  value={rotateCode}
+                  onChange={(next) => {
+                    setRotateCode(next);
+                    if (rotateError) setRotateError("");
+                  }}
+                  disabled={rotateBusy}
+                />
+                {rotateError ? (
+                  <p className="field__error" role="alert">
+                    {t(rotateError)}
+                  </p>
+                ) : null}
+                <div className="cabinet__actions">
+                  <button
+                    className={"btn btn--accent" + (rotateBusy ? " is-loading" : "")}
+                    type="submit"
+                    disabled={rotateBusy}
+                  >
+                    {rotateBusy ? t("Готовим…") : t("Перевыпустить коды")}
+                  </button>
+                  <button
+                    className="btn btn--outline"
+                    type="button"
+                    onClick={() => {
+                      setRotateOpen(false);
+                      setRotatePassword("");
+                      setRotateCode("");
+                      setRotateError("");
+                    }}
+                    disabled={rotateBusy}
+                  >
+                    {t("Отмена")}
+                  </button>
+                </div>
               </form>
-            ) : null}
+            ) : (
+              <div className="cabinet__actions">
+                <button
+                  className="btn btn--outline"
+                  type="button"
+                  onClick={() => {
+                    setRotateOpen(true);
+                    setRotateStatus("");
+                  }}
+                >
+                  {t("Перевыпустить резервные коды")}
+                </button>
+              </div>
+            )}
 
-            {phoneStatus ? (
+            {rotateStatus ? (
               <p className="cabinet__text" role="status">
-                {t(phoneStatus)}
+                {t(rotateStatus)}
               </p>
             ) : null}
           </section>
         </div>
-
         {portfolioEnabled ? (
           <PortfolioSection
             eyebrow={portfolioModule.eyebrow}

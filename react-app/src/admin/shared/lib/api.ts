@@ -1,10 +1,9 @@
 // @ts-nocheck
 /* ----------------------------------------------------------------------------
    API-слой админ-панели.
-   API_BASE — сервер (Vite проксирует /api на бэкенд).
-   CONTENT_URL — статический fallback: собранный контент рядом с админкой.
-   Все запросы идут с credentials:"same-origin": сессия админа живёт в
-   HttpOnly-cookie academy_admin, локального пароля в браузере нет.
+   Админка работает с сервером: контент и резервные копии защищены серверной
+   сессией (cookie academy_admin), вход — почта + пароль + код из
+   приложения-аутентификатора (TOTP). В браузере нет паролей и хешей.
    -------------------------------------------------------------------------- */
 
 export const API_BASE = "/api";
@@ -17,6 +16,7 @@ export class ApiError extends Error {
   status: number;
   code: string | null;
   details: any;
+  attemptsLeft?: number;
 
   constructor(message: string, status: number, code?: string | null, details?: any) {
     super(message);
@@ -54,12 +54,16 @@ export async function apiJson(path: string, options: any = {}) {
   }
 
   if (!response.ok) {
-    throw new ApiError(
+    const error = new ApiError(
       (data && data.error) || `HTTP ${response.status}`,
       response.status,
       data && data.code,
       (data && data.details) || (data && data.errors) || null
     );
+    if (data && Number.isFinite(Number(data.attemptsLeft))) {
+      error.attemptsLeft = Number(data.attemptsLeft);
+    }
+    throw error;
   }
 
   return data;
@@ -124,7 +128,7 @@ export async function restoreBackupRequest(name: string) {
 
 /* ------------------------------------------------------------ админ-вход */
 
-/** POST /api/admin/login: почта и пароль → челлендж OTP на e-mail админа. */
+/** POST /api/admin/login: почта и пароль → челлендж второго фактора. */
 export async function adminLogin(email: string, password: string) {
   return apiJson(`${API_BASE}/admin/login`, {
     method: "POST",
@@ -132,15 +136,7 @@ export async function adminLogin(email: string, password: string) {
   });
 }
 
-/** POST /api/admin/login/resend: повторная отправка кода. */
-export async function adminLoginResend(challengeId: string) {
-  return apiJson(`${API_BASE}/admin/login/resend`, {
-    method: "POST",
-    body: JSON.stringify({ challengeId }),
-  });
-}
-
-/** POST /api/admin/login/verify: код → cookie сессии админа. */
+/** POST /api/admin/login/verify: код приложения/резервный → cookie сессии. */
 export async function adminLoginVerify(challengeId: string, code: string) {
   return apiJson(`${API_BASE}/admin/login/verify`, {
     method: "POST",
@@ -148,8 +144,8 @@ export async function adminLoginVerify(challengeId: string, code: string) {
   });
 }
 
-/** GET /api/admin/me: текущий админ или null, если сессии нет. */
-export async function adminMe(): Promise<{ email: string } | null> {
+/** GET /api/admin/me: текущий администратор и статус второго фактора. */
+export async function adminMe(): Promise<any | null> {
   try {
     const data = await apiJson(`${API_BASE}/admin/me`);
     return data && data.admin ? data.admin : null;
@@ -176,5 +172,24 @@ export async function adminChangePassword(currentPassword: string, newPassword: 
       current_password: currentPassword,
       new_password: newPassword,
     }),
+  });
+}
+
+/** POST /api/admin/email: смена почты для входа. */
+export async function adminChangeEmail(currentPassword: string, newEmail: string) {
+  return apiJson(`${API_BASE}/admin/email`, {
+    method: "POST",
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_email: newEmail,
+    }),
+  });
+}
+
+/** POST /api/admin/totp/recovery: перевыпуск резервных кодов (пароль + код). */
+export async function adminRotateRecoveryCodes(currentPassword: string, code: string) {
+  return apiJson(`${API_BASE}/admin/totp/recovery`, {
+    method: "POST",
+    body: JSON.stringify({ current_password: currentPassword, code }),
   });
 }

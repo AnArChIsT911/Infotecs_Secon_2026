@@ -1,10 +1,9 @@
 /**
  * Клиент API авторизации + контекст сессии.
  *
- * Сервер (lib/auth-api.mjs) держит сессию в HttpOnly-cookie, поэтому в
- * браузере нет ни профиля, ни пароля: всё общение идёт через /api/auth/*.
- * Вход и регистрация двухшаговые: пароль/профиль → код на почту или звонком,
- * и только verify создаёт сессию (контракт, разделы 3.1–3.5).
+ * Второй фактор — только приложение-аутентификатор (TOTP): код генерирует
+ * телефон, почта и звонки для входа не используются. Сессия после проверки
+ * кода живёт в HttpOnly-cookie и в браузере не хранится.
  *
  * Модуль не трогает window/document на верхнем уровне — безопасен для SSR.
  */
@@ -14,8 +13,17 @@ import { createContext, createElement, useCallback, useContext, useMemo, useStat
 export const OFFLINE_MESSAGE =
   "Сервер авторизации недоступен. Проверьте соединение и попробуйте ещё раз.";
 
-/** Каналы второго фактора. */
-export type OtpChannel = "email" | "phone";
+/** Данные для подключения приложения-аутентификатора. */
+export interface TotpEnrollment {
+  secret: string;
+  secretRaw?: string;
+  otpauthUrl?: string;
+  issuer?: string;
+  account?: string;
+  digits?: number;
+  period?: number;
+  algorithm?: string;
+}
 
 /** Профиль участника из /api/auth/me и verify-ответов. */
 export interface VerifiedChannels {
@@ -36,17 +44,18 @@ export interface AuthUser {
   programRole?: string;
   career?: any;
   verified?: VerifiedChannels;
+  totpEnabled?: boolean;
+  recoveryCodesLeft?: number;
 }
 
-/** Челлендж OTP: ответ start/resend любого шага подтверждения. */
-export interface OtpChallenge {
+/** Челлендж входа/подключения второго фактора. */
+export interface AuthChallenge {
   challengeId: string;
-  method: OtpChannel;
-  maskedTarget: string;
+  /** verify — код из уже подключённого приложения; enroll — первичное подключение. */
+  mode: "verify" | "enroll";
+  totp?: TotpEnrollment;
+  recoveryAllowed?: boolean;
   expiresIn: number;
-  resendIn: number;
-  devCode?: string;
-  availableMethods?: OtpChannel[];
 }
 
 export interface AuthResult {
@@ -66,14 +75,12 @@ export interface RegisterPayload {
   news: boolean;
   program: string;
   program_role: string;
-  channel: OtpChannel;
 }
 
 export interface LoginPayload {
   email: string;
   password: string;
   remember?: boolean;
-  channel?: OtpChannel;
 }
 
 const JSON_HEADERS = {
@@ -108,97 +115,17 @@ function postJson(url: string, payload: any): Promise<AuthResult> {
   return requestJson(url, { method: "POST", body: JSON.stringify(payload) });
 }
 
-/* ------------------------------------------------------- разбор челленджа */
-
-/** Приводит ответ start/resend к OtpChallenge; null — если сервер его не прислал. */
-export function toChallenge(data: any): OtpChallenge | null {
+/** Приводит ответ start/login к челленджу; null — если сервер его не прислал. */
+export function toChallenge(data: any): AuthChallenge | null {
   if (!data || typeof data !== "object" || !data.challengeId) return null;
   return {
     challengeId: String(data.challengeId),
-    method: data.method === "phone" ? "phone" : "email",
-    maskedTarget: typeof data.maskedTarget === "string" ? data.maskedTarget : "",
+    mode: data.mode === "enroll" ? "enroll" : "verify",
+    totp: data.totp && typeof data.totp === "object" ? (data.totp as TotpEnrollment) : undefined,
+    recoveryAllowed: data.recoveryAllowed === true,
     expiresIn: Number(data.expiresIn) || 0,
-    resendIn: Number(data.resendIn) || 0,
-    devCode: typeof data.devCode === "string" && data.devCode ? data.devCode : undefined,
-    availableMethods: Array.isArray(data.availableMethods)
-      ? data.availableMethods.filter((item: unknown) => item === "email" || item === "phone")
-      : undefined,
   };
 }
-
-/** Обновляет таймеры уже показанного челленджа после resend. */
-export function mergeChallenge(
-  current: OtpChallenge | null,
-  data: any
-): OtpChallenge | null {
-  if (!current) return toChallenge(data);
-  const next = toChallenge(data);
-  if (!next) return current;
-  return {
-    ...current,
-    ...next,
-    challengeId: next.challengeId || current.challengeId,
-    availableMethods: next.availableMethods || current.availableMethods,
-  };
-}
-
-/* ------------------------------------------------------ регистрация (3.1) */
-
-export function registerStart(payload: RegisterPayload): Promise<AuthResult> {
-  return postJson("/api/auth/register/start", payload);
-}
-
-export function registerVerify(challengeId: string, code: string): Promise<AuthResult> {
-  return postJson("/api/auth/register/verify", { challengeId, code });
-}
-
-export function registerResend(challengeId: string): Promise<AuthResult> {
-  return postJson("/api/auth/register/resend", { challengeId });
-}
-
-/* ------------------------------------------------------- вход 2FA (3.2) */
-
-export function loginStart(payload: LoginPayload): Promise<AuthResult> {
-  return postJson("/api/auth/login", payload);
-}
-
-export function loginVerify(
-  challengeId: string,
-  code: string,
-  remember?: boolean
-): Promise<AuthResult> {
-  return postJson("/api/auth/login/verify", { challengeId, code, remember });
-}
-
-export function loginResend(challengeId: string, channel?: OtpChannel): Promise<AuthResult> {
-  return postJson("/api/auth/login/resend", { challengeId, channel });
-}
-
-/* --------------------------------------------- восстановление пароля (3.3) */
-
-export function recoverStart(email: string, channel: OtpChannel = "email"): Promise<AuthResult> {
-  return postJson("/api/auth/recover/start", { email, channel });
-}
-
-export function recoverVerify(
-  challengeId: string,
-  code: string,
-  password: string
-): Promise<AuthResult> {
-  return postJson("/api/auth/recover/verify", { challengeId, code, password });
-}
-
-/* -------------------------------------------- телефон как фактор (3.4) */
-
-export function phoneStart(phone: string): Promise<AuthResult> {
-  return postJson("/api/auth/phone/start", { phone });
-}
-
-export function phoneVerify(challengeId: string, code: string): Promise<AuthResult> {
-  return postJson("/api/auth/phone/verify", { challengeId, code });
-}
-
-/* ------------------------------------------------------------- сессия (3.5) */
 
 /** Текущий пользователь или null: нет сессии, нет сервера — всё равно null. */
 export async function getSession(): Promise<AuthUser | null> {
@@ -208,16 +135,13 @@ export async function getSession(): Promise<AuthUser | null> {
       headers: { Accept: "application/json" },
     });
     if (status !== 200) return null;
-    return data && data.user ? (data.user as AuthUser) : null;
+    return data && data.user ? data.user : null;
   } catch {
     return null;
   }
 }
 
-/* ------------------------------------------------- кэш сессии для шапки сайта
-   Публичные страницы (главная и разделы) не обёрнуты в AuthSessionProvider,
-   но шапке нужно знать, вошёл ли человек: иначе кнопка всегда «Войти».
-   Держим один результат /api/auth/me на загрузку страницы. */
+/* ------------------------------------------------- кэш сессии для шапки сайта */
 
 let sessionUser: AuthUser | null = null;
 let sessionLoaded = false;
@@ -234,7 +158,6 @@ export function setSessionUser(user: AuthUser | null) {
   sessionRequest = null;
 }
 
-/** Сбрасывает кэш: после выхода шапка должна снова показать «Войти». */
 export function resetSessionUser() {
   sessionUser = null;
   sessionLoaded = false;
@@ -250,6 +173,50 @@ export function loadSessionUser(): Promise<AuthUser | null> {
     });
   }
   return sessionRequest;
+}
+
+/* --------------------------------------------------------------- запросы */
+
+/** Шаг 1 регистрации: анкета → секрет для приложения-аутентификатора. */
+export async function registerStart(payload: RegisterPayload): Promise<AuthResult> {
+  return postJson("/api/auth/register/start", payload);
+}
+
+/** Шаг 2 регистрации: первый код из приложения → аккаунт и сессия. */
+export async function registerVerify(challengeId: string, code: string): Promise<AuthResult> {
+  const result = await postJson("/api/auth/register/verify", { challengeId, code });
+  if (result.status === 200 && result.data && result.data.user) {
+    setSessionUser(result.data.user);
+  }
+  return result;
+}
+
+/** Шаг 1 входа: почта и пароль → челлендж (verify или enroll). */
+export async function login(payload: LoginPayload): Promise<AuthResult> {
+  return postJson("/api/auth/login", payload);
+}
+
+/** Шаг 2 входа: код из приложения или резервный код → сессия. */
+export async function loginVerify(challengeId: string, code: string): Promise<AuthResult> {
+  const result = await postJson("/api/auth/login/verify", { challengeId, code });
+  if (result.status === 200 && result.data && result.data.user) {
+    setSessionUser(result.data.user);
+  }
+  return result;
+}
+
+/** Восстановление пароля: почта + код приложения/резервный + новый пароль. */
+export async function recoverVerify(
+  email: string,
+  code: string,
+  password: string
+): Promise<AuthResult> {
+  return postJson("/api/auth/recover/verify", { email, code, password });
+}
+
+/** Перевыпуск резервных кодов (нужны пароль и текущий код). */
+export async function rotateRecoveryCodes(password: string, code: string): Promise<AuthResult> {
+  return postJson("/api/auth/totp/recovery", { password, code });
 }
 
 /* Очередь сохраняет порядок PUT/DELETE: быстрые переключения ролей не гоняются. */
@@ -299,18 +266,17 @@ export async function logout() {
 /* ------------------------------------------------------------- сессия UI */
 
 const FALLBACK_SESSION = {
-  user: null,
+  user: null as AuthUser | null,
   setUser: (_user: AuthUser | null) => {},
   logout: async () => {},
 };
 
-export const AuthSessionContext = createContext<any>(FALLBACK_SESSION);
+export const AuthSessionContext = createContext<null | {
+  user: AuthUser | null;
+  setUser: (user: AuthUser | null) => void;
+  logout: () => Promise<void>;
+}>(null);
 
-/**
- * Хранит пользователя для шапки AuthLayout и страниц кабинета.
- * Сам ничего не запрашивает: каждую страницу наполняет её собственный эффект,
- * иначе /api/auth/me вызывался бы дважды.
- */
 export function AuthSessionProvider({ children, initialUser = null }: any) {
   const [user, setUser] = useState<AuthUser | null>(initialUser);
 
@@ -319,8 +285,6 @@ export function AuthSessionProvider({ children, initialUser = null }: any) {
     setUser(null);
   }, []);
 
-  /* Страницы кабинета наполняют сессию сами — держим кэш шапки в актуальном
-     состоянии, иначе после входа на главной останется «Войти». */
   const updateUser = useCallback((next: AuthUser | null) => {
     setUser(next);
     setSessionUser(next);
