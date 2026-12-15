@@ -62,9 +62,9 @@ body {
 }
 
 .section--soft {
-  background: var(--gray-50);
-  border-top: 1px solid var(--line-soft);
-  border-bottom: 1px solid var(--line-soft);
+  background: var(--cyan-50);
+  border-top: 1px solid var(--cyan-100);
+  border-bottom: 1px solid var(--cyan-100);
 }
 
 .section--dark {
@@ -153,25 +153,25 @@ body {
 .site-header .btn.nav__cta {
   min-height: 40px;
   padding: 0.45rem 1.1rem;
-  border: 1px solid var(--blue-500);
+  border: 1px solid var(--cyan-600);
   border-radius: var(--r-sm);
-  background: var(--blue-500);
-  color: #ffffff;
+  background: var(--cyan-600);
+  color: var(--blue-900);
   font-size: var(--fs-sm);
   font-weight: 600;
   box-shadow: none;
 }
 
 .site-header .nav__cta:hover {
-  border-color: var(--blue-700);
-  background: var(--blue-700);
+  border-color: var(--blue-500);
+  background: var(--blue-500);
   color: #ffffff;
 }
 
 .site-header .nav__cta svg {
   width: 15px;
   height: 15px;
-  color: #ffffff;
+  color: inherit;
 }
 
 .burger {
@@ -206,13 +206,15 @@ body {
     width: 100%;
     min-height: 48px;
     margin-top: auto;
-    border: 1px solid var(--blue-500);
-    background: var(--blue-500);
-    color: #ffffff;
+    border: 1px solid var(--cyan-600);
+    background: var(--cyan-600);
+    color: var(--blue-900);
   }
 
   .site-header .nav .nav__cta:hover {
-    background: var(--blue-700);
+    border-color: var(--blue-500);
+    background: var(--blue-500);
+    color: #ffffff;
   }
 }
 
@@ -236,17 +238,27 @@ body {
   box-shadow: none;
 }
 
-.btn--accent,
 .btn--brand {
   border-color: var(--blue-500);
   background: var(--blue-500);
   color: #ffffff;
 }
 
-.btn--accent:hover,
 .btn--brand:hover {
-  border-color: var(--blue-700);
-  background: var(--blue-700);
+  border-color: var(--cyan-600);
+  background: var(--cyan-600);
+  color: var(--blue-900);
+}
+
+.btn--accent {
+  border-color: var(--cyan-600);
+  background: var(--cyan-600);
+  color: var(--blue-900);
+}
+
+.btn--accent:hover {
+  border-color: var(--blue-500);
+  background: var(--blue-500);
   color: #ffffff;
 }
 
@@ -258,9 +270,9 @@ body {
 }
 
 .btn--outline:hover {
-  border-color: var(--blue-500);
-  background: var(--blue-50);
-  color: var(--blue-700);
+  border-color: var(--cyan-300);
+  background: var(--cyan-300);
+  color: var(--blue-900);
 }
 
 .btn--ghost-light {
@@ -270,22 +282,22 @@ body {
 }
 
 .btn--ghost-light:hover {
-  border-color: #ffffff;
-  background: transparent;
+  border-color: var(--cyan-300);
+  background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
 /* Белая кнопка на синем фоне. */
 .btn--light {
-  border: 1px solid #ffffff;
-  background: #ffffff;
-  color: var(--blue-500);
+  border: 1px solid var(--lime-500);
+  background: var(--lime-500);
+  color: var(--blue-900);
 }
 
 .btn--light:hover {
   border-color: #ffffff;
-  background: var(--blue-50);
-  color: var(--blue-700);
+  background: #ffffff;
+  color: var(--blue-500);
 }
 
 .btn--lg {
@@ -511,7 +523,7 @@ body {
   right: 0;
   width: 360px;
   height: 240px;
-  background: var(--blue-600);
+  background: var(--violet-500);
 }
 
 .hero__decor span:nth-child(2) {
@@ -1606,15 +1618,15 @@ body {
 }
 
 .cta-panel .btn--accent {
-  border-color: #ffffff;
-  background: #ffffff;
-  color: var(--blue-500);
+  border-color: var(--lime-500);
+  background: var(--lime-500);
+  color: var(--blue-900);
 }
 
 .cta-panel .btn--accent:hover {
   border-color: #ffffff;
-  background: var(--blue-50);
-  color: var(--blue-700);
+  background: #ffffff;
+  color: var(--blue-500);
 }
 
 /* ------------------------------------------------------------------ footer */
@@ -1623,7 +1635,7 @@ body {
   isolation: auto;
   overflow: hidden;
   padding-top: clamp(2.5rem, 4.5vw, 4rem);
-  background: var(--blue-700);
+  background: var(--blue-500);
   border-top: 1px solid rgba(255, 255, 255, 0.24);
   color: var(--text-invert-muted);
 }
@@ -2339,9 +2351,9 @@ main.auth {
 }
 
 .btn--accent.btn--block {
-  border-color: var(--blue-500);
-  background: var(--blue-500);
-  color: #ffffff;
+  border-color: var(--cyan-600);
+  background: var(--cyan-600);
+  color: var(--blue-900);
 }
 
 .auth-foot {
@@ -2477,31 +2489,49 @@ main.auth {
   }
 }
 
-/* Кнопки на тёмных поверхностях: белая заливка брендового синего текста. */
+/* Кнопки на тёмных поверхностях: лаймовая заливка с тёмным текстом. */
 .section--dark .btn--accent,
+.section--dark .btn--brand,
 .career-teaser .btn--accent,
+.career-teaser .btn--brand,
 .cnstr-promo .btn--accent,
+.cnstr-promo .btn--brand,
 .cs .btn--accent,
+.cs .btn--brand,
 .career-hero .btn--accent,
+.career-hero .btn--brand,
 .vp-hero .btn--accent,
+.vp-hero .btn--brand,
 .hero .btn--accent,
-.page-hero .btn--accent {
-  border-color: #ffffff;
-  background: #ffffff;
-  color: var(--blue-500);
+.hero .btn--brand,
+.page-hero .btn--accent,
+.page-hero .btn--brand,
+.cta-panel .btn--brand {
+  border-color: var(--lime-500);
+  background: var(--lime-500);
+  color: var(--blue-900);
 }
 
 .section--dark .btn--accent:hover,
+.section--dark .btn--brand:hover,
 .career-teaser .btn--accent:hover,
+.career-teaser .btn--brand:hover,
 .cnstr-promo .btn--accent:hover,
+.cnstr-promo .btn--brand:hover,
 .cs .btn--accent:hover,
+.cs .btn--brand:hover,
 .career-hero .btn--accent:hover,
+.career-hero .btn--brand:hover,
 .vp-hero .btn--accent:hover,
+.vp-hero .btn--brand:hover,
 .hero .btn--accent:hover,
-.page-hero .btn--accent:hover {
+.hero .btn--brand:hover,
+.page-hero .btn--accent:hover,
+.page-hero .btn--brand:hover,
+.cta-panel .btn--brand:hover {
   border-color: #ffffff;
-  background: var(--blue-50);
-  color: var(--blue-700);
+  background: #ffffff;
+  color: var(--blue-500);
 }
 
 .cta-panel .btn--ghost-light {

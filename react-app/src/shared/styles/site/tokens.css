@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
    Академия ИнфоТеКС — дизайн-токены 2026 (плоская графика по брендбуку)
 
    Строго по brendbook.md:
@@ -79,7 +79,7 @@
 
   /* ------------------------------------------------------------ semantics */
   /* Поверхности */
-  --bg: var(--gray-50);
+  --bg: var(--cyan-50);
   --surface: var(--white);
   --surface-2: var(--gray-100);
   --surface-3: var(--gray-200);
@@ -102,14 +102,14 @@
 
   /* Бренд / интерактив */
   --brand: var(--blue-500);
-  --brand-strong: var(--blue-700);
+  --brand-strong: var(--blue-500);
   --brand-soft: var(--blue-100);
   --brand-line: #c3d8ea;
   --brand-cyan: var(--cyan-600);
   --link: var(--blue-500);
   --focus-ring: var(--cyan-600);
   --accent: var(--cyan-600);
-  --accent-strong: var(--cyan-700);
+  --accent-strong: var(--blue-500);
   --accent-soft: var(--cyan-50);
 
   /* Кнопки — плоские заливки брендового синего */
