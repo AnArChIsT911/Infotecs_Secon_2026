@@ -16,6 +16,7 @@ import {
   loadApi,
   loadVault,
   validRegistration,
+  withEnv,
 } from "./helpers.mjs";
 import * as totp from "../../lib/totp.mjs";
 
@@ -305,4 +306,68 @@ test("без сессии кабинетные ручки недоступны",
     body: { password: "x", code: "123456" },
   });
   assert.equal(response.status, 401);
+});
+
+test("регистрация: нестроковые program и program_role отклоняются", async () => {
+  const ctx = setup();
+  const response = await ctx.client.request({
+    path: "/api/auth/register/start",
+    body: validRegistration({ program: { title: "x" }, program_role: ["vipnet"] }),
+  });
+  assert.equal(response.status, 422, JSON.stringify(response.body));
+  assert.equal(response.body.code, "VALIDATION_FAILED");
+});
+
+test("восстановление пароля: лимит на аккаунт не обходится сменой IP", async () => {
+  const ctx = setup();
+  const account = await registerTotp(ctx);
+
+  for (let index = 0; index < 5; index += 1) {
+    const response = await ctx.client.request({
+      path: "/api/auth/recover/verify",
+      ip: `10.10.0.${index + 1}`,
+      body: {
+        email: account.data.email,
+        code: "000000",
+        password: "New-Passw0rd-26",
+      },
+    });
+    assert.equal(response.status, 401, JSON.stringify(response.body));
+  }
+
+  const blocked = await ctx.client.request({
+    path: "/api/auth/recover/verify",
+    ip: "10.10.0.99",
+    body: {
+      email: account.data.email,
+      code: totp.totp(account.secret, { now: ctx.now() }),
+      password: "New-Passw0rd-26",
+    },
+  });
+  assert.equal(blocked.status, 429, JSON.stringify(blocked.body));
+  assert.equal(blocked.body.code, "RATE_LIMITED");
+});
+
+test("cookie сессии: Secure за доверенным HTTPS-прокси", async () => {
+  const ctx = setup();
+  const data = validRegistration();
+
+  await withEnv({ TRUST_PROXY: "1" }, async () => {
+    const headers = { "x-forwarded-proto": "https" };
+    const start = await ctx.client.request({
+      path: "/api/auth/register/start",
+      body: data,
+      headers,
+    });
+    assert.equal(start.status, 201, JSON.stringify(start.body));
+
+    const code = totp.totp(start.body.totp.secretRaw, { now: ctx.now() });
+    const verify = await ctx.client.request({
+      path: "/api/auth/register/verify",
+      body: { challengeId: start.body.challengeId, code },
+      headers,
+    });
+    assert.equal(verify.status, 200, JSON.stringify(verify.body));
+    assert.match(String(verify.headers["Set-Cookie"] || ""), /;\s*Secure/i);
+  });
 });

@@ -45,6 +45,7 @@ import {
   VaultError
 } from "./auth-vault.mjs";
 import * as authSession from "./auth-session.mjs";
+import { isSecureRequest } from "./http-security.mjs";
 import {
   ALGORITHM as TOTP_ALGORITHM,
   DIGITS as TOTP_DIGITS,
@@ -68,6 +69,7 @@ const LIMITS = {
   loginIp: 15,
   loginAccount: 10,
   recoverIp: 10,
+  recoverAccount: 5,
   totpRecovery: 10
 };
 
@@ -136,24 +138,14 @@ function readSessionToken(req) {
   return "";
 }
 
-function cookieSecure() {
-  const explicit = String(process.env.COOKIE_SECURE || "").trim();
-  if (explicit === "1") return true;
-  if (explicit === "0") return String(process.env.NODE_ENV || "").trim() === "production";
-  return (
-    String(process.env.HTTPS || "").trim() === "1" ||
-    String(process.env.NODE_ENV || "").trim() === "production"
-  );
-}
-
-function sessionCookie(token, maxAge) {
+function sessionCookie(req, token, maxAge) {
   const parts = [`${SESSION_COOKIE}=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax"];
-  if (cookieSecure()) parts.push("Secure");
+  if (isSecureRequest(req)) parts.push("Secure");
   if (maxAge) parts.push(`Max-Age=${maxAge}`);
   return parts.join("; ");
 }
 
-function clearSessionCookie() {
+function clearSessionCookie(req) {
   const parts = [
     `${SESSION_COOKIE}=`,
     "Path=/",
@@ -161,7 +153,7 @@ function clearSessionCookie() {
     "SameSite=Lax",
     "Max-Age=0"
   ];
-  if (cookieSecure()) parts.push("Secure");
+  if (isSecureRequest(req)) parts.push("Secure");
   return parts.join("; ");
 }
 
@@ -352,13 +344,17 @@ function validateRegistration(payload) {
   }
 
   const program = text(payload.program);
-  if (program) {
+  if (payload.program !== undefined && payload.program !== null && typeof payload.program !== "string") {
+    fail("program");
+  } else if (program) {
     if (program.length > 160 || CONTROL_RE.test(program)) fail("program");
     else value.program = program;
   }
 
   const programRole = text(payload.program_role);
-  if (programRole) {
+  if (payload.program_role !== undefined && payload.program_role !== null && typeof payload.program_role !== "string") {
+    fail("program_role");
+  } else if (programRole) {
     if (!PROGRAM_ROLES.has(programRole)) fail("program_role");
     else value.programRole = programRole;
   }
@@ -518,14 +514,14 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
     );
   }
 
-  function finishLogin(res, sendJson, user, remember, extra = {}) {
+  function finishLogin(req, res, sendJson, user, remember, extra = {}) {
     const session = authSession.createSession(user.id, remember === true);
     sendOk(
       res,
       sendJson,
       200,
       { user: publicUser(user), ...extra },
-      { "Set-Cookie": sessionCookie(session.token, session.maxAge) }
+      { "Set-Cookie": sessionCookie(req, session.token, session.maxAge) }
     );
   }
 
@@ -644,7 +640,7 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
     pendingRegistrations.delete(challengeId);
     if (!user) throw new Error("Аккаунт не найден после регистрации");
     logger.info(`регистрация: аккаунт ${user.id} создан (приложение-аутентификатор)`);
-    finishLogin(res, sendJson, user, true, { recoveryCodes, method: "authenticator" });
+    finishLogin(req, res, sendJson, user, true, { recoveryCodes, method: "authenticator" });
   }
 
   /* ------------------------------------------------------- вход */
@@ -745,7 +741,7 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
       loginChallenges.delete(challengeId);
       const updated = await getUserById(user.id);
       logger.info(`вход: аккаунт ${user.id} подключил приложение и вошёл`);
-      return finishLogin(res, sendJson, updated, challenge.remember, {
+      return finishLogin(req, res, sendJson, updated, challenge.remember, {
         recoveryCodes,
         method: "authenticator",
         totpEnabled: true
@@ -768,7 +764,7 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
 
     loginChallenges.delete(challengeId);
     logger.info(`вход: аккаунт ${user.id} подтвердил код приложения`);
-    finishLogin(res, sendJson, user, challenge.remember, {
+    finishLogin(req, res, sendJson, user, challenge.remember, {
       method: result.method,
       recoveryCodesLeft: result.recoveryLeft
     });
@@ -796,6 +792,11 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
         details: [{ field: "password", message: FIELD_MESSAGES.password }]
       });
     }
+
+    /* Лимит на аккаунт, а не только на IP: при ротации IP перебор TOTP
+       всё равно упирается в пять попыток на e-mail за окно. */
+    const accountLimit = limiter.take(`recover-account:${hashKey(email)}`, LIMITS.recoverAccount);
+    if (!accountLimit.allowed) return rateLimited(res, sendJson, accountLimit.retryAfter);
 
     const user = await findUserByEmail(email);
     if (!user || !normalizeTotp(user).enabled) {
@@ -866,7 +867,7 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
     const user = await getUserById(session.userId);
     if (!user) {
       authSession.destroySession(token);
-      return sendOk(res, sendJson, 200, { user: null }, { "Set-Cookie": clearSessionCookie() });
+      return sendOk(res, sendJson, 200, { user: null }, { "Set-Cookie": clearSessionCookie(req) });
     }
     sendOk(res, sendJson, 200, { user: publicUser(user) });
   }
@@ -874,7 +875,7 @@ export function createAuthApi({ logger = DEFAULT_LOGGER, now } = {}) {
   async function logout(req, res, sendJson) {
     if (!assertOrigin(req, res, sendJson)) return;
     authSession.destroySession(readSessionToken(req));
-    sendOk(res, sendJson, 200, {}, { "Set-Cookie": clearSessionCookie() });
+    sendOk(res, sendJson, 200, {}, { "Set-Cookie": clearSessionCookie(req) });
   }
 
   async function saveCareer(req, res, sendJson) {

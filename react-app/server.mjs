@@ -106,6 +106,7 @@ const handleConstructorApi = createConstructorApi({
   dataDir: LEADS_DATA_DIR,
   readBody,
   sendJson,
+  isAdmin: (req) => Boolean(getAdminFromRequest(req)),
 });
 
 const MIME = {

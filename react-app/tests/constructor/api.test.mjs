@@ -46,12 +46,13 @@ const LEAD = {
   coverage: [{ regulationId: "152fz", coverage: 83, status: "partial" }],
 };
 
-function makeHandler(dir, body) {
+function makeHandler(dir, body, { isAdmin = () => true } = {}) {
   const calls = [];
   const handler = createConstructorApi({
     dataDir: dir,
     readBody: async () => (typeof body === "string" ? body : JSON.stringify(body)),
     sendJson: (res, status, data) => calls.push({ status, data }),
+    isAdmin,
   });
   return { handler, calls };
 }
@@ -153,6 +154,19 @@ test("GET отдаёт только счётчик без персональны
   assert.equal(last.data.count, 1);
   assert.equal(Object.keys(last.data).sort().join(","), "count,ok");
   assert.ok(!JSON.stringify(last.data).includes("example.ru"));
+
+  await fsp.rm(dir, { recursive: true, force: true });
+});
+
+test("GET счётчик без админ-сессии → 401", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "constructor-api-"));
+  const { handler, calls } = makeHandler(dir, LEAD, { isAdmin: () => false });
+  const request = { method: "GET", headers: {}, socket: { remoteAddress: "10.0.0.4" } };
+
+  await handler(request, {}, new URL("/api/constructor/leads", "http://academy.local"));
+  const response = calls.at(-1);
+  assert.equal(response.status, 401);
+  assert.equal(response.data.code, "UNAUTHORIZED");
 
   await fsp.rm(dir, { recursive: true, force: true });
 });

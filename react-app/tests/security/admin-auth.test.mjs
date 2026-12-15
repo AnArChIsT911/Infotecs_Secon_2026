@@ -159,6 +159,18 @@ test("мусорная cookie админа → 401 и очистка cookie", as
   assert.match(me.setCookie.join("\n"), /Max-Age=0/);
 });
 
+test("счётчик заявок конструктора доступен только с админ-сессией", async () => {
+  const anonymous = await api(server.base, "/api/constructor/leads");
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.data.code, "UNAUTHORIZED");
+
+  const cookie = await loginAdmin();
+  const admin = await api(server.base, "/api/constructor/leads", { cookie });
+  assert.equal(admin.status, 200, admin.text);
+  assert.equal(admin.data.ok, true);
+  assert.equal(typeof admin.data.count, "number");
+});
+
 test("смена пароля требует действующую сессию", async () => {
   const anonymous = await api(server.base, "/api/admin/password", {
     method: "POST",

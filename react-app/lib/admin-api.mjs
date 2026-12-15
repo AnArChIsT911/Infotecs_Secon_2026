@@ -170,6 +170,8 @@ async function handleLogin(req, res, url, sendJson) {
 
   const ip = clientIp(req);
   limitOrThrow(`admin-login:ip:${ip}`, 10, 300);
+  /* Общий предохранитель от распределённого перебора по многим IP. */
+  limitOrThrow("admin-login:global", 100, 300);
 
   const body = await readJsonBody(req, MAX_BODY);
   const email = normalizeAdminEmail(stringField(body, "email", 254));
@@ -186,7 +188,8 @@ async function handleLogin(req, res, url, sendJson) {
     ]);
   }
 
-  limitOrThrow(`admin-login:account:${email}:${ip}`, 5, 300);
+  /* Лимит на сам аккаунт без привязки к IP: смена IP не обнуляет счётчик. */
+  limitOrThrow(`admin-login:account:${email}`, 5, 300);
 
   if (!(await adminExists())) {
     throw new HttpError("Вход в админ-панель не настроен на сервере.", 503, "ADMIN_NOT_CONFIGURED");

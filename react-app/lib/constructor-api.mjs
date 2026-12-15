@@ -2,7 +2,8 @@
  * REST API конструктора обучения.
  *
  *   POST /api/constructor/leads   — заявка с конфигурацией и сметой
- *   GET  /api/constructor/leads   — счётчик заявок (без персональных данных)
+ *   GET  /api/constructor/leads   — счётчик заявок (без персональных данных,
+ *                                    только с админ-сессией)
  *
  * Заявки содержат персональные данные, поэтому на диск они пишутся ТОЛЬКО
  * зашифрованными: `.data/constructor-leads.enc`, по одной AES-256-GCM-записи
@@ -122,7 +123,7 @@ function validateLead(payload) {
   };
 }
 
-export function createConstructorApi({ dataDir, readBody, sendJson }) {
+export function createConstructorApi({ dataDir, readBody, sendJson, isAdmin = () => false }) {
   const dir = path.resolve(dataDir);
   const legacyFile = path.join(dir, LEGACY_LEADS_FILE);
   const store = createSecureFile({ file: path.join(dir, LEADS_FILE), label: LEADS_KEY_LABEL });
@@ -205,6 +206,10 @@ export function createConstructorApi({ dataDir, readBody, sendJson }) {
 
   const handler = async function handleConstructorApi(req, res, url) {
     if (url.pathname === "/api/constructor/leads" && req.method === "GET") {
+      if (!isAdmin(req)) {
+        sendJson(res, 401, { ok: false, error: "Требуется вход", code: "UNAUTHORIZED" });
+        return true;
+      }
       await ensureMigrated();
       sendJson(res, 200, { ok: true, count: await countLeads() });
       return true;
