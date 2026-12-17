@@ -305,15 +305,26 @@ function useReveal() {
 
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const items = Array.prototype.filter.call(
-      document.querySelectorAll(".reveal"),
-      (el) => !el.classList.contains("is-visible")
-    );
-    if (!items.length) return undefined;
+    const canObserve = "IntersectionObserver" in window;
+    const markTree = (root: Element) => {
+      if (root.matches(".reveal")) root.classList.add("is-visible");
+      root.querySelectorAll(".reveal:not(.is-visible)").forEach((el) => el.classList.add("is-visible"));
+    };
 
-    if (reduce || !("IntersectionObserver" in window)) {
-      items.forEach((el) => el.classList.add("is-visible"));
-      return undefined;
+    if (reduce || !canObserve) {
+      markTree(document.body);
+      if (!("MutationObserver" in window)) return undefined;
+      /* Ленивые страницы и переключение вкладок добавляют .reveal уже после
+         запуска эффекта — показываем такие блоки сразу. */
+      const mutations = new MutationObserver((records) => {
+        records.forEach((record) => {
+          record.addedNodes.forEach((node) => {
+            if (node instanceof Element) markTree(node);
+          });
+        });
+      });
+      mutations.observe(document.body, { childList: true, subtree: true });
+      return () => mutations.disconnect();
     }
 
     const observer = new IntersectionObserver(
@@ -328,9 +339,26 @@ function useReveal() {
       { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
     );
 
-    items.forEach((el) => observer.observe(el));
+    const observeTree = (root: Element) => {
+      if (root.matches(".reveal:not(.is-visible)")) observer.observe(root);
+      root.querySelectorAll(".reveal:not(.is-visible)").forEach((el) => observer.observe(el));
+    };
+
+    observeTree(document.body);
+
+    /* Страница «Навигатор» и другие ленивые блоки появляются после первого
+       рендера. Наблюдаем за DOM, чтобы не оставлять их навсегда скрытыми. */
+    const mutations = new MutationObserver((records) => {
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node instanceof Element) observeTree(node);
+        });
+      });
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
 
     return () => {
+      mutations.disconnect();
       observer.disconnect();
     };
   }, [location.pathname, content]);
