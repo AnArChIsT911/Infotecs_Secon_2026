@@ -24,6 +24,14 @@ import "@/app/styles/tailwind.css";
 import "@/shared/styles/site/flat.css";
 import "@/shared/preferences/preferences.css";
 
+/* Модуль загрузился — таймер-страховка для страниц без JS больше не нужен. */
+window.__appBooted = true;
+if (window.__revealGuard) {
+  window.clearTimeout(window.__revealGuard);
+  window.__revealGuard = null;
+}
+document.documentElement.classList.remove("no-reveal");
+
 const base = import.meta.env.BASE_URL || "/";
 const basename = base === "/" ? undefined : base.replace(/\/$/, "");
 const container = document.getElementById("root");
@@ -62,14 +70,6 @@ async function boot() {
   } else {
     createRoot(container).render(tree);
   }
-
-  window.setTimeout(() => {
-    if (window.__revealGuard) {
-      window.clearTimeout(window.__revealGuard);
-      window.__revealGuard = null;
-    }
-    document.documentElement.classList.remove("no-reveal");
-  }, 2600);
 }
 
 void boot();

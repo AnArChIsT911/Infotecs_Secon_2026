@@ -280,6 +280,7 @@ export function Step({ item, index }: any) {
   const t = useT();
   return (
     <div className={"step reveal" + (index % 4 ? ` reveal--d${index % 4}` : "")}>
+      <span className="step__num">{pad(index)}</span>
       <h3 className="step__title">{t(item.title)}</h3>
       <p className="step__text">{t(item.text)}</p>
     </div>

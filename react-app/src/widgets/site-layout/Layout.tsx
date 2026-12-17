@@ -311,10 +311,8 @@ function useReveal() {
     );
     if (!items.length) return undefined;
 
-    const revealAll = () => items.forEach((el) => el.classList.add("is-visible"));
-
     if (reduce || !("IntersectionObserver" in window)) {
-      revealAll();
+      items.forEach((el) => el.classList.add("is-visible"));
       return undefined;
     }
 
@@ -331,10 +329,8 @@ function useReveal() {
     );
 
     items.forEach((el) => observer.observe(el));
-    const guard = window.setTimeout(revealAll, 1800);
 
     return () => {
-      window.clearTimeout(guard);
       observer.disconnect();
     };
   }, [location.pathname, content]);

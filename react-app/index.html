@@ -45,8 +45,8 @@
         }
       })();
       window.__revealGuard = setTimeout(function () {
-        document.documentElement.classList.add("no-reveal");
-      }, 2500);
+        if (!window.__appBooted) document.documentElement.classList.add("no-reveal");
+      }, 3000);
     </script>
   </head>
   <body class="min-h-screen">
